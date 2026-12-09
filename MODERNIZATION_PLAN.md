@@ -168,6 +168,9 @@ mandatory daemons, no LLM calls inside the core.
    run reuses 152/152 files, 1.95 s → 0.15 s. Per-chunk hashing is deferred, because files are
    the unit of indexing.
 2. **Optional watcher** with `vos index --watch`. Opt-in, never mandatory.
+   **Done (2026-12-09):** `vos index --watch` shares the `vos watch` polling loop. Each cycle
+   reuses the index tree, so a single-file edit re-reads one file. Failed cycles are reported
+   and retried instead of aborting. Polling stays: no OS-notify dependency, and it is deterministic.
 3. **`vos_ripple`**: given an edited symbol, return the callers, callees, tests and co-change set
    (from git history) for multi-file edits (F6).
 4. **Learned pack utilities**: estimate each item's marginal value from ROI telemetry

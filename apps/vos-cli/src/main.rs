@@ -21,7 +21,9 @@ static COMPACT_JSON: AtomicBool = AtomicBool::new(false);
 fn is_compact_json() -> bool {
     COMPACT_JSON.load(Ordering::Relaxed)
 }
-use vos_indexer::{IndexOptions, InitOptions, WatchOptions, index_path_with_options, init_project, watch_path_with_options};
+use vos_indexer::{
+    IndexOptions, InitOptions, WatchEvent, WatchOptions, index_path_with_options, init_project, watch_path_with_options,
+};
 use vos_store::{FrictionInput, HandoffInput, PlaybookOptions, SearchFilters, Store, load_benchmark_suite, render_constellation_ascii};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -334,6 +336,12 @@ enum Commands {
         /// Re-read every file instead of reusing unchanged index tree leaves.
         #[arg(long)]
         full: bool,
+        /// Keep running in the foreground and re-index when files change (same as `vos watch`).
+        #[arg(long, conflicts_with_all = ["all", "scip", "semantic", "full"])]
+        watch: bool,
+        /// Poll interval in milliseconds for --watch.
+        #[arg(long, default_value_t = 1500, requires = "watch")]
+        interval_ms: u64,
         /// Import compiler-accurate SCIP JSON definitions & call edges (`scip print --json`).
         #[arg(long)]
         scip: Option<PathBuf>,
@@ -1643,43 +1651,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
             no_ignore,
         } => {
             let (watch_root, proj_name) = resolve_watch_target(&store, target.as_deref(), project)?;
-            let interval = std::time::Duration::from_millis(interval_ms.max(100));
-            if !json {
-                println!(
-                    "Watching {} ({}) every {}ms (Ctrl+C to stop)...",
-                    watch_root.display(),
-                    proj_name.as_deref().unwrap_or("unassigned"),
-                    interval.as_millis()
-                );
-            }
-            watch_path_with_options(
-                &mut store,
-                &watch_root,
-                proj_name.as_deref(),
-                WatchOptions {
-                    interval,
-                    no_ignore,
-                    max_iterations: None,
-                },
-                |report| {
-                    if json {
-                        let _ = print_json(&JsonIndexReport::from(report));
-                    } else {
-                        let ts = Local::now().format("%H:%M:%S");
-                        println!(
-                            "[{ts}] scanned: {} | updated: {} (+{} ~{} ^{}) | deleted: {} | rels: {} ({}ms)",
-                            report.scanned,
-                            report.added + report.modified + report.restored,
-                            report.added,
-                            report.modified,
-                            report.restored,
-                            report.deleted,
-                            report.relations,
-                            report.elapsed.as_millis()
-                        );
-                    }
-                },
-            )?;
+            run_watch(&mut store, &watch_root, proj_name.as_deref(), interval_ms, no_ignore, json)?;
         }
         Commands::Init {
             path,
@@ -1753,10 +1725,15 @@ fn execute_cli(cli: Cli) -> Result<()> {
             all,
             no_ignore,
             full,
+            watch,
+            interval_ms,
             scip,
             semantic,
         } => {
-            if let Some(scip_path) = scip {
+            if watch {
+                let target = path.unwrap_or_else(|| PathBuf::from("."));
+                run_watch(&mut store, &target, project.as_deref(), interval_ms, no_ignore, json)?;
+            } else if let Some(scip_path) = scip {
                 let proj_name = project
                     .as_deref()
                     .ok_or_else(|| anyhow::anyhow!("--scip requires --project <NAME>"))?;
@@ -4183,6 +4160,62 @@ fn parse_line_range_arg(raw: Option<&str>) -> Result<(Option<usize>, Option<usiz
             .with_context(|| format!("invalid line number '{spec}'"))?;
         Ok((Some(single), Some(single)))
     }
+}
+
+/// Foreground watch loop shared by `vos watch` and `vos index --watch`.
+fn run_watch(
+    store: &mut Store,
+    root: &Path,
+    project: Option<&str>,
+    interval_ms: u64,
+    no_ignore: bool,
+    json: bool,
+) -> Result<()> {
+    let interval = std::time::Duration::from_millis(interval_ms.max(100));
+    if !json {
+        println!(
+            "Watching {} ({}) every {}ms (Ctrl+C to stop)...",
+            root.display(),
+            project.unwrap_or("unassigned"),
+            interval.as_millis()
+        );
+    }
+    watch_path_with_options(
+        store,
+        root,
+        project,
+        WatchOptions {
+            interval,
+            no_ignore,
+            max_iterations: None,
+        },
+        |event| {
+            let ts = Local::now().format("%H:%M:%S");
+            match event {
+                WatchEvent::Synced(report) if json => {
+                    let _ = print_json(&JsonIndexReport::from(report));
+                }
+                WatchEvent::Synced(report) => println!(
+                    "[{ts}] scanned: {} | reused: {} | updated: {} (+{} ~{} ^{}) | deleted: {} | dirs: {} | rels: {} ({}ms)",
+                    report.scanned,
+                    report.reused,
+                    report.added + report.modified + report.restored,
+                    report.added,
+                    report.modified,
+                    report.restored,
+                    report.deleted,
+                    report.changed_dirs,
+                    report.relations,
+                    report.elapsed.as_millis()
+                ),
+                WatchEvent::Failed(err) if json => {
+                    let _ = print_json(&serde_json::json!({ "error": err.to_string(), "retrying": true }));
+                }
+                WatchEvent::Failed(err) => eprintln!("[{ts}] index failed, retrying next cycle: {err}"),
+            }
+        },
+    )?;
+    Ok(())
 }
 
 fn resolve_watch_target(

@@ -52,6 +52,12 @@ Phase D (`v3.4`) Merkle incremental index:
 - **Reports:** `reused`, `changed_dirs` and `root_hash` are added to the CLI, JSON and MCP output.
 - **Measured on this repository (152 files):** A repeat run reuses 152/152 files with 0 changed directories, the same root hash and the same 342 relations. Time drops from 1.95 s to 0.15 s.
 
+Phase D (`v3.4`) watch mode:
+
+- **`vos index <path> --watch [--interval-ms N]`:** Runs the same foreground loop as `vos watch`. It conflicts with `--all`, `--scip`, `--semantic` and `--full`.
+- **Resilient watch loop (`WatchEvent::{Synced, Failed}`):** After the initial run, a failed re-index (a vanished root, or a file locked mid-write) is reported and retried on the next cycle instead of ending the watch.
+- **Output:** The CLI line now shows `reused` and changed `dirs`.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

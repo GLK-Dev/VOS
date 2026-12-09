@@ -8,7 +8,7 @@ mod symbols;
 mod watch;
 
 pub use setup::{InitOptions, InitReport, McpConfigStatus, init_project};
-pub use watch::{WatchOptions, compute_tree_signature, watch_path_with_options};
+pub use watch::{WatchEvent, WatchOptions, compute_tree_signature, watch_path_with_options};
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
