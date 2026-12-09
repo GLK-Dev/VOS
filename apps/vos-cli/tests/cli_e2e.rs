@@ -2201,3 +2201,124 @@ fn cli_utility_reports_logged_packs() {
     let text = assert_vos_ok(&db, &["utility", "utilapp"]);
     assert!(text.contains("VOS pack utilities (utilapp)"));
 }
+
+fn run_vos_stdin(db: &Path, args: &[&str], stdin: &str) -> (bool, String) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vos"))
+        .arg("--db")
+        .arg(db)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn vos");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(stdin.as_bytes())
+        .expect("write stdin");
+    let out = child.wait_with_output().expect("wait vos");
+    (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[test]
+fn cli_plugin_export_writes_marketplace_idempotently_and_skips_user_files() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("vos.db");
+    let out = tmp.path().join("market");
+    let out_s = out.to_str().unwrap();
+
+    let first: serde_json::Value =
+        serde_json::from_str(&assert_vos_ok(&db, &["plugin", "export", "--out", out_s, "--json"]))
+            .unwrap();
+    let files = first["files"].as_array().unwrap();
+    assert_eq!(files.len(), 7, "{first}");
+    assert!(files.iter().all(|f| f["status"] == "created"), "{first}");
+    assert_eq!(first["install_commands"][1], "/plugin install vos@vos");
+
+    let plugin = out.join("plugins").join("vos");
+    for json_file in [
+        out.join(".claude-plugin").join("marketplace.json"),
+        plugin.join(".claude-plugin").join("plugin.json"),
+        plugin.join("hooks").join("hooks.json"),
+    ] {
+        let text = fs::read_to_string(&json_file).unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap();
+    }
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(plugin.join(".claude-plugin").join("plugin.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["mcpServers"]["vos"]["args"][0], "mcp");
+    let hooks = fs::read_to_string(plugin.join("hooks").join("hooks.json")).unwrap();
+    assert!(hooks.contains("vos hook session-start"));
+    assert!(hooks.contains("vos hook post-edit"));
+    assert!(plugin.join("skills").join("vos-memory").join("SKILL.md").exists());
+
+    let second: serde_json::Value =
+        serde_json::from_str(&assert_vos_ok(&db, &["plugin", "export", "--out", out_s, "--json"]))
+            .unwrap();
+    assert!(
+        second["files"].as_array().unwrap().iter().all(|f| f["status"] == "unchanged"),
+        "{second}"
+    );
+
+    let readme = plugin.join("README.md");
+    fs::write(&readme, "# my own readme\n").unwrap();
+    let third = assert_vos_ok(&db, &["plugin", "export", "--out", out_s, "--force"]);
+    assert!(third.contains("skipped (user-authored"), "{third}");
+    assert_eq!(fs::read_to_string(&readme).unwrap(), "# my own readme\n");
+    assert!(third.contains("/plugin marketplace add"));
+}
+
+#[test]
+fn cli_hook_session_start_and_post_edit_resolve_project_from_cwd() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("vos.db");
+    let proj = tmp.path().join("hookapp");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::write(proj.join("src").join("lib.rs"), "pub fn alpha() {}\n").unwrap();
+    assert_vos_ok(&db, &["project", "create", "hookapp", proj.to_str().unwrap()]);
+    assert_vos_ok(&db, &["index", proj.to_str().unwrap(), "--project", "hookapp"]);
+
+    let payload = serde_json::json!({ "cwd": proj, "hook_event_name": "SessionStart" }).to_string();
+    let (ok, stdout) = run_vos_stdin(&db, &["hook", "session-start"], &payload);
+    assert!(ok);
+    let value: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    assert_eq!(value["hookSpecificOutput"]["hookEventName"], "SessionStart");
+    let context = value["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+    assert!(context.contains("hookapp"), "{context}");
+    assert!(context.len() <= 9_000);
+
+    // Unknown directory, garbage input and an unopenable database all stay silent and succeed.
+    let elsewhere = tmp.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere).unwrap();
+    let other = serde_json::json!({ "cwd": elsewhere }).to_string();
+    let (ok, stdout) = run_vos_stdin(&db, &["hook", "session-start"], &other);
+    assert!(ok && stdout.trim().is_empty(), "{stdout}");
+    let (ok, stdout) = run_vos_stdin(&db, &["hook", "post-edit"], "not json");
+    assert!(ok && stdout.trim().is_empty(), "{stdout}");
+    let bad_db = tmp.path().join("missing-dir").join("x").join("vos.db");
+    fs::write(tmp.path().join("missing-dir"), "a file, not a directory").unwrap();
+    let (ok, stdout) = run_vos_stdin(&bad_db, &["hook", "session-start"], &payload);
+    assert!(ok && stdout.trim().is_empty(), "{stdout}");
+
+    // post-edit re-indexes the edited file (relative path resolved against cwd).
+    fs::write(proj.join("src").join("lib.rs"), "pub fn alpha() {}\npub fn beta_marker() {}\n").unwrap();
+    let edit = serde_json::json!({
+        "cwd": proj,
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Edit",
+        "tool_input": { "file_path": "src/lib.rs" }
+    })
+    .to_string();
+    let (ok, stdout) = run_vos_stdin(&db, &["--json", "hook", "post-edit"], &edit);
+    assert!(ok);
+    let indexed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap();
+    assert_eq!(indexed["project"], "hookapp");
+    let found = assert_vos_ok(&db, &["search", "beta_marker", "--project", "hookapp"]);
+    assert!(found.contains("lib.rs"), "{found}");
+}

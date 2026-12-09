@@ -61,6 +61,11 @@ cargo install --path apps/vos-cli
 # Register and idempotently index a project
 vos init ./path/to/project --name my-app
 vos init ./path/to/project --hooks
+vos init ./path/to/project --agent claude,cursor,copilot,codex
+
+# Distributable Claude Code plugin (MCP + hooks + skills), then in Claude Code:
+#   /plugin marketplace add ./vos-plugin   and   /plugin install vos@vos
+vos plugin export --out ./vos-plugin --project my-app
 vos project create my-app ./path/to/project
 vos project update my-app --path ./new/path --description "Core service"
 vos project remove old-app

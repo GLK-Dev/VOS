@@ -165,7 +165,7 @@ fn ensure_parent(path: &Path) -> Result<(), IndexerError> {
 }
 
 /// Writes a file VOS fully owns. An existing file without the marker is left alone, even with `force`.
-fn write_owned_file(path: &Path, content: &str, force: bool) -> Result<McpConfigStatus, IndexerError> {
+pub(crate) fn write_owned_file(path: &Path, content: &str, force: bool) -> Result<McpConfigStatus, IndexerError> {
     if path.exists() {
         let existing = fs::read_to_string(path)?;
         if !existing.contains(GENERATED_MARKER) {
