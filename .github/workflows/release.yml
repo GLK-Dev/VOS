@@ -19,16 +19,12 @@ jobs:
         include:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            archive_ext: zip
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            archive_ext: tar.gz
-          - os: macos-13
+          - os: macos-latest
             target: x86_64-apple-darwin
-            archive_ext: tar.gz
-          - os: macos-14
+          - os: macos-latest
             target: aarch64-apple-darwin
-            archive_ext: tar.gz
 
     steps:
       - name: Checkout repository
@@ -56,7 +52,7 @@ jobs:
           STAGE="vos-${{ github.ref_name }}-${{ matrix.target }}"
           mkdir -p "dist/${STAGE}"
           cp "target/${{ matrix.target }}/release/vos" "dist/${STAGE}/vos"
-          cp README.md LICENSE.md "dist/${STAGE}/"
+          cp README.md LICENSE.md CHANGELOG.md "dist/${STAGE}/"
           tar -C dist -czf "dist/${STAGE}.tar.gz" "${STAGE}"
           rm -rf "dist/${STAGE}"
 
@@ -70,7 +66,7 @@ jobs:
           $stageDir = Join-Path "dist" $stage
           New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/vos.exe" (Join-Path $stageDir "vos.exe")
-          Copy-Item "README.md", "LICENSE.md" $stageDir
+          Copy-Item "README.md", "LICENSE.md", "CHANGELOG.md" $stageDir
           Compress-Archive -Path "$stageDir/*" -DestinationPath "dist/$stage.zip" -Force
           Remove-Item -Recurse -Force $stageDir
 
@@ -86,6 +82,9 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository for release notes
+        uses: actions/checkout@v4
+
       - name: Download all release archives
         uses: actions/download-artifact@v4
         with:
@@ -98,9 +97,25 @@ jobs:
           sha256sum vos-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - name: Publish release assets
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          awk -v ver="$VER" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "VOS ${GITHUB_REF_NAME} release." > release_notes.md
+          fi
+          cat release_notes.md
+
+      - name: Publish GitHub Release & Assets
         uses: softprops/action-gh-release@v2
         with:
+          name: "VOS ${{ github.ref_name }} — Project Memory & KV-Cache Context OS"
+          body_path: release_notes.md
           generate_release_notes: true
           files: |
             artifacts/vos-*
