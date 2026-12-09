@@ -1,0 +1,69 @@
+{
+  "name": "vos-vscode",
+  "displayName": "VOS — Project Memory",
+  "description": "Thin VS Code client for VOS: status bar with project, work session and token ROI, plus a \"why is this file here\" hover powered by `vos why`.",
+  "version": "0.1.0",
+  "publisher": "GLK-Dev",
+  "author": "Vitaly Golik (GLK-Dev)",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GLK-Dev/VOS.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other"],
+  "keywords": ["vos", "memory", "context", "mcp", "ai"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "vos.refresh", "title": "Refresh status", "category": "VOS" },
+      { "command": "vos.whyFile", "title": "Why is this file here?", "category": "VOS" },
+      { "command": "vos.sessionStart", "title": "Start work session", "category": "VOS" },
+      { "command": "vos.sessionStop", "title": "Stop work session", "category": "VOS" },
+      { "command": "vos.openHud", "title": "Open Constellation HUD", "category": "VOS" }
+    ],
+    "configuration": {
+      "title": "VOS",
+      "properties": {
+        "vos.path": {
+          "type": "string",
+          "default": "vos",
+          "description": "Path to the `vos` executable."
+        },
+        "vos.db": {
+          "type": "string",
+          "default": "",
+          "description": "Optional VOS database path, passed as `--db` (empty: VOS_DB or ~/.vos/vos.db)."
+        },
+        "vos.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 60,
+          "minimum": 0,
+          "description": "Status bar refresh interval in seconds (0 disables polling; minimum effective value is 10)."
+        },
+        "vos.hover.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the \"why is this file here\" hover."
+        },
+        "vos.hover.scope": {
+          "type": "string",
+          "enum": ["firstLine", "anywhere"],
+          "default": "firstLine",
+          "enumDescriptions": [
+            "Only when hovering the first line of a file.",
+            "Anywhere in the file."
+          ],
+          "description": "Where the VOS hover is shown."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

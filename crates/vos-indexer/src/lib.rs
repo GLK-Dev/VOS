@@ -3,6 +3,7 @@
 mod agents;
 mod ast;
 mod hooks;
+mod ide;
 mod lang_refs;
 mod plugin;
 mod relations;
@@ -11,6 +12,7 @@ mod symbols;
 mod watch;
 
 pub use agents::{AgentTarget, GENERATED_MARKER, agent_instructions};
+pub use ide::{IdeRoi, IdeSession, IdeStatus, ide_status};
 pub use hooks::{HookEvent, HookOutcome, SESSION_CONTEXT_BUDGET, run_claude_hook};
 pub use plugin::{PLUGIN_NAME, PluginExportOptions, PluginExportReport, export_claude_plugin};
 pub use setup::{InitOptions, InitReport, McpConfigStatus, init_project};

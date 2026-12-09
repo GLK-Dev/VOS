@@ -177,6 +177,16 @@ vos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"
 
 **MCP App (Constellation HUD):** `vos_hud` links to the `ui://vos/constellation` resource (`text/html;profile=mcp-app`, extension `io.modelcontextprotocol/ui`). Hosts that support MCP Apps (Claude, VS Code and others) render the project portfolio, token ROI by command and friction warnings inline, with a Refresh button. Other hosts receive the same data as JSON text. The HUD is a single self-contained HTML file with no network access.
 
+### VS Code Extension
+
+`editors/vscode` is a thin client over the `vos` CLI with no npm dependencies. The status bar shows the workspace project, the open work session, tokens saved and active friction warnings, all from a single `vos ide status <path> --json --compact` call. Hovering the first line of a file shows "why is this here" from `vos why`: area, tags and the top related files with reasons. Commands open related files, start or stop a work session, and launch the Constellation HUD. To install it from source:
+
+```bash
+cd editors/vscode && npm test            # unit tests for the formatting layer
+npx @vscode/vsce package                  # builds vos-vscode-0.1.0.vsix
+code --install-extension vos-vscode-0.1.0.vsix
+```
+
 ### Compact CLI Mode
 
 ```bash

@@ -209,6 +209,11 @@ mandatory daemons, no LLM calls inside the core.
    plugin serves every registered project and never fails a session.
 3. **VS Code extension** (thin): status bar for session and ROI, plus a "why is this here" hover
    powered by `vos why`.
+   **Done (2026-12-09):** `editors/vscode` is a zero-dependency extension over the `vos` CLI. The
+   status bar shows project, open session, saved tokens and friction count from one
+   `vos ide status <path>` call. The hover (first line by default) and the "Why is this file here?"
+   command use `vos why`; the command opens related files in a quick pick, which covers the symbol
+   graph view deferred from E.1. Session start/stop and the HUD are commands.
 4. **Team mode without a server**: Git-portable `.vos` sync with CRDT-style merge of facts and
    friction, plus signed provenance.
 5. **Opt-in local embeddings upgrade**: Qwen3-Embedding-0.6B or EmbeddingGemma via ONNX, behind

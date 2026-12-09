@@ -22,8 +22,8 @@ fn is_compact_json() -> bool {
     COMPACT_JSON.load(Ordering::Relaxed)
 }
 use vos_indexer::{
-    HookEvent, HookOutcome, IndexOptions, InitOptions, PluginExportOptions, WatchEvent, WatchOptions,
-    export_claude_plugin, index_path_with_options, init_project, run_claude_hook, watch_path_with_options,
+    HookEvent, HookOutcome, IdeStatus, IndexOptions, InitOptions, PluginExportOptions, WatchEvent, WatchOptions,
+    export_claude_plugin, ide_status, index_path_with_options, init_project, run_claude_hook, watch_path_with_options,
 };
 use vos_store::{FrictionInput, HandoffInput, PlaybookOptions, SearchFilters, Store, load_benchmark_suite, render_constellation_ascii};
 
@@ -228,6 +228,11 @@ enum Commands {
     Hook {
         #[arg(value_enum)]
         event: CliHookEvent,
+    },
+    /// Editor integration queries used by the VOS VS Code extension (`vos ide`).
+    Ide {
+        #[command(subcommand)]
+        action: IdeCommands,
     },
     /// Manage hash-anchored negative/friction warnings (`vos friction`).
     Friction {
@@ -1005,6 +1010,15 @@ enum SkillCommands {
 }
 
 #[derive(Debug, Subcommand)]
+enum IdeCommands {
+    /// Status-bar summary for the registered project containing PATH: open session, token ROI, friction count.
+    Status {
+        /// File or folder inside a registered project (defaults to the current directory).
+        path: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum PluginCommands {
     /// Write a Claude Code plugin marketplace (`vos` plugin: MCP, SessionStart/PostToolUse hooks, skills).
     Export {
@@ -1350,6 +1364,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
         Commands::Skill { action } => handle_skill(&store, action, json)?,
         Commands::Plugin { action } => handle_plugin(&store, action, json)?,
         Commands::Hook { .. } => {}
+        Commands::Ide { action } => handle_ide(&store, action, json)?,
         Commands::Friction { action } => handle_friction(&mut store, action, json)?,
         Commands::Sync { action } => match action {
             SyncCommands::Export { project, path } => {
@@ -4714,6 +4729,47 @@ fn run_hook(db_path: &Path, event: CliHookEvent, json: bool) {
         Ok(_) => {}
         Err(err) => tracing::debug!("vos hook skipped: {err:#}"),
     }
+}
+
+fn handle_ide(store: &Store, action: IdeCommands, json: bool) -> Result<()> {
+    match action {
+        IdeCommands::Status { path } => {
+            let path = match path {
+                Some(path) => path,
+                None => std::env::current_dir()?,
+            };
+            let status = ide_status(store, &path)?;
+            if json {
+                return print_json(&status);
+            }
+            print_ide_status(&status);
+        }
+    }
+    Ok(())
+}
+
+fn print_ide_status(status: &IdeStatus) {
+    let Some(project) = status.project.as_deref() else {
+        println!("Not inside a registered VOS project.");
+        return;
+    };
+    println!("Project: {project}");
+    match &status.session {
+        Some(s) => println!(
+            "Session: open since {} ({:?}, score {})",
+            s.started_at, s.predicted_difficulty, s.predicted_score
+        ),
+        None => println!("Session: none open"),
+    }
+    if let Some(roi) = &status.roi {
+        println!(
+            "Token ROI: {} saved over {} call(s) ({:.1}%)",
+            roi.saved_tokens,
+            roi.calls,
+            roi.savings_ratio * 100.0
+        );
+    }
+    println!("Friction warnings: {}", status.frictions);
 }
 
 fn handle_plugin(store: &Store, action: PluginCommands, json: bool) -> Result<()> {
