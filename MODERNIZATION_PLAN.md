@@ -1,0 +1,181 @@
+# VOS Modernization Plan (v3.1 → v4.0)
+
+Status: proposal · Date: 2026-12-09 · Baseline: v3.0 (`b2b2399`)
+
+## 0. Executive summary
+
+Research from 2026 converges on one uncomfortable finding: **most agent memory systems do not
+improve coding outcomes**. On VibeMemBench, 11 of 12 memory system × solver pairings fail to
+beat the memory-off baseline, and irrelevant memory costs 0.7 to 3.4 points. Paired-run studies
+("One Run Is Not Enough") and the AGENTS.md ablations also find no measurable effect from naive,
+always-on context injection.
+
+The same research names what *does* work:
+
+- verified, curated experience: frozen verified records lift Resolved by 1.1 to 4.5 points and
+  cut agent steps;
+- structural indexes for localization, especially multi-file edits;
+- budgeted context construction: RepoMap wins budgeted yield at 8K tokens;
+- selective injection with abstention.
+
+VOS is already built on deterministic, verified, budgeted, local-first memory, which is exactly
+what the evidence supports. The plan is therefore:
+
+1. **Stay protocol-current.** MCP 2026-07-28 is a breaking, stateless revision, and `vos-mcp`
+   still speaks the 2025-03-26 handshake.
+2. **Prove it.** Ship the first *paired, outcome-based* memory benchmark harness, and publish
+   numbers no competitor publishes.
+3. **Double down on precision.** Add verification-gated memory, abstention, bounded context
+   construction, and structural localization for multi-file edits.
+4. **Win distribution.** Add MCP Apps for the HUD, skills and hooks packs, and one-command
+   installs for every major agent.
+
+Guardrails from `AGENTS.md` still apply: deterministic first, FTS5 before embeddings, no
+mandatory daemons, no LLM calls inside the core.
+
+## 1. Research findings → implications for VOS
+
+| # | Finding | Source | Implication |
+|---|---|---|---|
+| F1 | MCP 2026-07-28 removes `initialize`, sessions, `ping`, and `logging/setLevel`. Every request carries its version and capabilities in `_meta`. `server/discover` is mandatory. List and read results need `ttlMs` and `cacheScope`. Results need `resultType`. Resource-not-found is now `-32602`. Tasks moved to an extension. Roots, Sampling and Logging are deprecated. | [Changelog](https://modelcontextprotocol.io/specification/2026-07-28/changelog), [release post](https://blog.modelcontextprotocol.io/posts/2026-07-28/) | `vos-mcp` needs a dual-version server. Today it echoes the client's `protocolVersion` and answers `ping`. |
+| F2 | Servers SHOULD return `tools/list` in deterministic order so clients can cache it. | same | VOS's prefix-stable philosophy already fits. Make it a tested invariant. |
+| F3 | Existing memory systems (Mem0, A-MEM, MemoryOS, SimpleMem) mostly fail to beat memory-off. Transcript-style memory causes instruction pollution; atomic memory causes overgeneralization. Verified records help. | [VibeMemBench](https://arxiv.org/html/2609.23570v1), [dataset](https://huggingface.co/datasets/Tongyi-ConvAI/VibeMemBench) | VOS facts are hash-anchored and verified. Formalize a **verification gate** and benchmark it on VibeMemBench. |
+| F4 | A single run cannot measure the effect of memory, so paired evaluation is needed. | [One Run Is Not Enough](https://arxiv.org/pdf/2611.19359) | The benchmark harness must use paired ON/OFF runs with seeds and report confidence intervals. |
+| F5 | No single retrieval family dominates. RepoMap has the best budgeted yield at 8K tokens. Qwen3-Embedding has the best MRR and Recall@20. Calibrated abstention fails on natural no-gold cases. Agents miss every gold file on 27 to 35% of samples. | [Agent Retrieval Bench](https://arxiv.org/abs/2607.24882) | Keep hybrid retrieval (FTS5 + PPR RepoMap, embeddings opt-in). Add task-type routing and abstention. |
+| F6 | A structural index (AST call graph + BM25 + vectors, with Merkle-tree incremental updates) gives a large localization gain, biggest on edits touching three or more files. It never regresses against agentic grep and is cost-neutral or better. | [Code Isn't Memory](https://arxiv.org/pdf/2606.22417), [CodeNib](https://arxiv.org/html/2607.25431) | VOS has the call graph and SCIP. Add Merkle incremental indexing and an `edit2ripple`-style "ripple set" tool. |
+| F7 | Bounded context construction should be its own pipeline stage, with Shapley-style attribution of each item's value. | [VITAL-RAG](https://arxiv.org/pdf/2607.26937) | Evolve the `vos pack` knapsack: learn item utilities from ROI telemetry (deterministic leave-one-out). |
+| F8 | Always-on context files have no significant effect on correctness; selective retrieval is preferable. | [Evaluating AGENTS.md](https://arxiv.org/pdf/2602.11988), [context ablation](https://arxiv.org/pdf/2607.27250) | Default to a small, stable prefix plus on-demand tools. Measure injected tokens against outcome. |
+| F9 | Cache-aware context and precomputed context selection with stable identity reduce cost. | [TokenPilot](https://arxiv.org/pdf/2606.17016), [Memorix](https://arxiv.org/pdf/2611.00060) | VOS already has the KV-cache boundary. Add stable object IDs in pack output and `ttlMs` hints. |
+| F10 | The market has split into built-in memories (Claude Code MEMORY.md, Cursor, Copilot Memory) and graph or memory services (Cognee, Mem0, Letta, Zep, Supermemory). Most are cloud-first or need an LLM. | [State of agent memory 2026](https://augmentable.ai/blog/state-of-ai-agent-memory-2026), [Cognee](https://www.cognee.ai/memory-tooling-ai-coding-agents) | VOS's niche is a local, deterministic, verifiable, cross-agent memory with measured ROI. Make that the message. |
+| F11 | Gold-context benchmarks exist for context retrieval. | [ContextBench](https://arxiv.org/html/2602.05892v3), [SWE-ContextBench](https://arxiv.org/pdf/2602.08316) | Add retrieval-quality CI (precision and recall of `vos pack` against gold contexts). |
+| F12 | Ontology-grounded project memory is emerging. | [arXiv:2608.13662](https://arxiv.org/pdf/2608.13662) | Type the existing memory objects explicitly: episodic (sessions, friction), semantic (facts, graph), procedural (rules, playbooks). |
+
+## 2. Gap analysis (VOS v3.0)
+
+| Area | Current | Gap |
+|---|---|---|
+| MCP protocol | 2025-03-26 style: `initialize`, `ping`, echoed version, `Mcp-Session-Id` in CORS | No `server/discover`, `_meta` handling, `resultType`, `CacheableResult`, `subscriptions/listen`, or new error codes |
+| Evaluation | Recovery-session benchmark (gate 20/30, user-collected), ROI telemetry | No paired outcome benchmark and no public retrieval benchmark numbers |
+| Memory quality | Hash-anchored facts, friction | No explicit verification state machine (proposed → verified → stale) and no pollution/overgeneralization guards |
+| Indexing | Full re-scan with mtime checks, tree-sitter cAST | No Merkle-tree incremental index or file watcher (opt-in) |
+| Retrieval | FTS5 + PPR RepoMap + opt-in sqlite-vec RRF | No task-type routing, abstention ("no relevant memory"), or ripple-set tool |
+| Context building | Knapsack pack with KV boundary | Static utilities that do not learn from outcomes |
+| Distribution | npx wrapper, installers, website | No MCP Apps UI, no Claude Code plugin or skills pack, no VS Code extension |
+| Observability | `roi` | No OpenTelemetry trace propagation (`traceparent` in `_meta`) |
+
+## 3. Roadmap
+
+### Phase A: v3.1 "Protocol 2026" (≈2–3 weeks, highest priority)
+
+1. **Dual-version MCP core** in `crates/vos-mcp`:
+   - Implement `server/discover` (versions, capabilities, `serverInfo`, `ttlMs`, `cacheScope`).
+   - Read `io.modelcontextprotocol/protocolVersion` and `clientCapabilities` from `_meta` on each
+     request. Keep `initialize` for clients on 2025-11-25 or older.
+   - Negotiate the version properly: stop echoing unknown versions, and return
+     `UnsupportedProtocolVersionError` (`-32022`).
+   - Add `resultType: "complete"` to every result. Add `ttlMs` and `cacheScope: "private"` to
+     list and read results.
+   - Change resource-not-found to `-32602`. Remove `Mcp-Session-Id`. Accept `Mcp-Method` and
+     `Mcp-Name` headers.
+   - Replace GET SSE with `subscriptions/listen` (only `resourcesListChanged` is needed after
+     `vos index`).
+   - Use per-request `logLevel`, otherwise log to stderr only.
+2. **Deterministic `tools/list` order** with a snapshot test. Also support `--profile core` via
+   discover.
+3. **Explicit handles instead of sessions**: `vos_session_start` returns a `session_handle` that
+   later tools accept as an argument (SEP-2567 pattern).
+4. **Tasks extension** (`io.modelcontextprotocol/tasks`) for long `vos_index` runs:
+   `tasks/get` polling and progress.
+5. **OTel**: propagate `traceparent` and `tracestate` from `_meta` into ROI telemetry rows. This
+   needs no exporter dependency; just store the IDs.
+6. Conformance tests for both protocol generations, against the official MCP Inspector and
+   schema.
+
+### Phase B: v3.2 "Proof" (≈3–4 weeks)
+
+1. **`vos bench` harness** (`crates/vos-bench`, outside the core):
+   - Paired ON/OFF runs with fixed agent, seed and budget, and bootstrap confidence intervals.
+   - Adapters for **VibeMemBench** (outcome), **ContextBench** and **Agent Retrieval Bench**
+     (retrieval: file F1, MRR, budgeted yield).
+   - The agent runner is an external command (mini-swe-agent, Claude Code headless), so VOS
+     itself makes no LLM calls.
+2. **Retrieval CI**: a small frozen gold-context set in `bench/` that runs in CI, so regressions
+   fail the build.
+3. **Publish**: results page on the website, including negative results. Honesty is a
+   differentiator.
+4. Keep the **recovery-session gate** (20–30 real sessions) as the human-in-the-loop metric. Do
+   not fabricate data.
+
+### Phase C: v3.3 "Precision Memory" (≈4 weeks)
+
+1. **Verification gate**: memory items go proposed → verified (test passed, commit landed, or
+   user confirmed) → stale (anchor hash changed). Only verified items enter the pack by default.
+   This directly targets the VibeMemBench failure modes.
+2. **Pollution guards**:
+   - Never store raw transcripts or shell noise.
+   - Lint on write: reject instruction-like text ("always…", "ignore…") unless it is explicitly
+     a rule.
+   - Track scope (file, module, repo) to prevent overgeneralization.
+3. **Abstention**: `vos_recall` and `vos_pack` return an explicit `no_relevant_memory` when the
+   score falls below a threshold calibrated on natural no-gold samples (see F5).
+4. **Memory taxonomy**: tag objects as episodic, semantic or procedural. Procedural memory
+   (playbooks distilled from verified successful sessions) is exported as **Agent Skills**
+   (`SKILL.md`).
+5. **Task-type routing**: test lookup → `affected-tests`; stack trace → symbol and FTS; edit →
+   ripple set; doc question → FTS doc boost; otherwise RepoMap.
+
+### Phase D: v3.4 "Structural Speed" (≈3 weeks)
+
+1. **Merkle-tree incremental indexing**: hash chunks into directory trees, and re-index only
+   changed subtrees. Also lets `.vos` sync diff fast between machines.
+2. **Optional watcher** with `vos index --watch`. Opt-in, never mandatory.
+3. **`vos_ripple`**: given an edited symbol, return the callers, callees, tests and co-change set
+   (from git history) for multi-file edits (F6).
+4. **Learned pack utilities**: estimate each item's marginal value from ROI telemetry
+   (leave-one-out and Shapley approximation, deterministic), and feed it into the knapsack (F7).
+5. Stable object IDs and `ttlMs` in pack output, for client and KV caches (F9).
+
+### Phase E: v4.0 "Everywhere" (≈4–6 weeks)
+
+1. **MCP Apps extension**: serve the Constellation HUD as an MCP App, so the graph, session ROI
+   and friction render inline in Claude, VS Code and other hosts.
+2. **Integration packs**: a Claude Code plugin (hooks, `SessionStart` → `vos_continue`), a skills
+   pack, a Cursor/Copilot rules generator, and Codex CLI config. `vos init --agent <name>` writes
+   all of them.
+3. **VS Code extension** (thin): status bar for session and ROI, plus a "why is this here" hover
+   powered by `vos why`.
+4. **Team mode without a server**: Git-portable `.vos` sync with CRDT-style merge of facts and
+   friction, plus signed provenance.
+5. **Opt-in local embeddings upgrade**: Qwen3-Embedding-0.6B or EmbeddingGemma via ONNX, behind
+   `--features semantic`. Benchmark-gated: ship only if Phase B shows a gain over FTS5 + RepoMap.
+
+## 4. Explicitly not doing (and why)
+
+- **LLM-based memory extraction in the core.** VibeMemBench shows it pollutes, and it breaks
+  determinism.
+- **Mandatory vector DB or daemon.** This violates AGENTS.md, and F5/F6 show lexical + structural
+  retrieval is competitive.
+- **Sampling, Roots or Logging capabilities.** They are deprecated in MCP 2026-07-28.
+- **Cloud sync service.** Git-portable sync covers team needs and keeps VOS local-first.
+
+## 5. Success metrics
+
+| Metric | Target |
+|---|---|
+| MCP conformance (2025-11-25 + 2026-07-28) | 100% of the test suite |
+| VibeMemBench paired ΔResolved (VOS ON vs OFF) | > 0 with a 95% CI excluding 0; a positive result where 11/12 published pairings fail |
+| Irrelevant-memory penalty | ≤ 0 (abstention works) |
+| Budgeted file F1 at 8K tokens (Agent Retrieval Bench subset) | ≥ RepoMap baseline |
+| Incremental re-index of a 1-file change on a 100k-file repo | < 1 s |
+| Recovery-session gate | 20–30 real sessions logged |
+| Time to set up a new agent (`vos init --agent`) | < 60 s |
+
+## 6. Positioning
+
+> **VOS: the verified, local-first memory layer for every coding agent, with published,
+> paired benchmark results.**
+
+The competitors are either cloud services that call an LLM on every write (Mem0, Zep,
+Supermemory), graph frameworks (Cognee, Letta), or memory built into and locked to a single
+IDE (Cursor, Copilot). VOS is the only option that is deterministic, cross-agent, MCP-native,
+verifiable, and measured.

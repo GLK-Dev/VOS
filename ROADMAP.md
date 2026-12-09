@@ -121,6 +121,10 @@ Turn VOS from passive memory into an active engineering safety shield executed l
 
 ---
 
+## v3.1 – v4.0 — Next Wave (`Proposed`)
+
+Research-backed plan (MCP 2026-07-28 stateless migration, paired outcome benchmarks, verification-gated memory, Merkle incremental indexing, MCP Apps and agent integrations): see [MODERNIZATION_PLAN.md](MODERNIZATION_PLAN.md).
+
 ## Deferred / Gate-Protected Features
 
 - **Optional Semantic Embeddings (`vos search --semantic`):** shipped in `v2.5.0` strictly behind opt-in Cargo feature `--features semantic` (`sqlite-vec` + RRF) so default builds retain zero vector bloat.
