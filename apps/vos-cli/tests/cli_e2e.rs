@@ -1564,8 +1564,15 @@ fn cli_cognitive_bus_facts_leases_handoffs_and_recall_work_end_to_end() {
     assert_eq!(serde_json::from_str::<serde_json::Value>(&verify_json).unwrap()["status"], "Active");
 
     let recall_json = assert_vos_ok(&db, &["recall", "stack overflow", "--json"]);
-    let recall_arr: Vec<serde_json::Value> = serde_json::from_str(&recall_json).unwrap();
+    let recall_val: serde_json::Value = serde_json::from_str(&recall_json).unwrap();
+    assert_eq!(recall_val["no_relevant_memory"], false);
+    let recall_arr = recall_val["hits"].as_array().unwrap();
     assert!(recall_arr.iter().any(|r| r["source"] == "handoff"));
+
+    let miss_json = assert_vos_ok(&db, &["recall", "kubernetes ingress certificate", "--json"]);
+    let miss_val: serde_json::Value = serde_json::from_str(&miss_json).unwrap();
+    assert_eq!(miss_val["no_relevant_memory"], true);
+    assert!(miss_val["hits"].as_array().unwrap().is_empty());
 }
 
 #[test]

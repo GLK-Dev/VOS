@@ -1137,14 +1137,17 @@ fn execute_cli(cli: Cli) -> Result<()> {
             );
         }
         Commands::Recall { query, limit } => {
-            let hits = store.recall_solutions(&query, limit)?;
+            let recall = store.recall_solutions(&query, limit)?;
             if json {
-                return print_json(&hits);
+                return print_json(&recall);
             }
-            if hits.is_empty() {
-                println!("No cross-project recall hits for \"{query}\".");
+            if recall.no_relevant_memory {
+                println!(
+                    "No relevant memory for \"{query}\" (best query-term coverage {:.2}).",
+                    recall.best_term_coverage
+                );
             } else {
-                for (idx, hit) in hits.iter().enumerate() {
+                for (idx, hit) in recall.hits.iter().enumerate() {
                     let stale = if hit.is_stale == Some(true) { " [STALE]" } else { "" };
                     println!(
                         "{}. [{} | {}]{stale} {} ({})",

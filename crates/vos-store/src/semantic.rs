@@ -242,6 +242,12 @@ impl Store {
                     label: format!("semantic vec0 RRF (d={dist:.3})"),
                     delta: (rrf * 1000.0).round() / 1000.0,
                 };
+                // A vector neighbour always exists, so coverage is measured on
+                // the text itself; otherwise semantic hits would defeat abstention.
+                let coverage = crate::search::text_term_coverage(
+                    clean,
+                    &format!("{title} {path} {snippet_src}"),
+                );
                 by_obj
                     .entry(obj_id.clone())
                     .and_modify(|h| h.signals.push(sig.clone()))
@@ -256,6 +262,7 @@ impl Store {
                         score: 0.0,
                         intent,
                         signals: vec![sig],
+                        term_coverage: coverage,
                     });
             }
 

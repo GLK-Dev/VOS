@@ -7,9 +7,9 @@ use std::process::Command;
 use rusqlite::{OptionalExtension, params};
 use vos_core::compact::{compact_path, truncate_text};
 use vos_core::util::{new_id, now_unix};
-use vos_core::{AgentHandoff, AreaLease, FactStatus, ProjectFact, RecallHit};
+use vos_core::{AgentHandoff, AreaLease, FactStatus, ProjectFact, RecallHit, RecallResult};
 
-use crate::{SearchFilters, Store, StoreError};
+use crate::{SearchFilters, Store, StoreError, is_relevant_coverage, text_term_coverage};
 
 /// Input payload for `Store::record_handoff`.
 #[derive(Debug, Clone)]
@@ -389,7 +389,7 @@ impl Store {
     }
 
     /// Searches across all projects' facts, handoffs, session notes, Git commits, and objects (`vos recall`).
-    pub fn recall_solutions(&self, query: &str, limit: usize) -> Result<Vec<RecallHit>, StoreError> {
+    pub fn recall_solutions(&self, query: &str, limit: usize) -> Result<RecallResult, StoreError> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
             return Err(StoreError::InvalidInput("recall query cannot be empty".into()));
@@ -412,11 +412,13 @@ impl Store {
             })? {
                 let (id, proj, path, text, status, ts) = row?;
                 if seen.insert(format!("fact:{id}")) {
-                    results.push(RecallHit {
+                    let title = path.unwrap_or_else(|| "project fact".into());
+                    let coverage = text_term_coverage(trimmed, &format!("{title} {text}"));
+                    results.push((RecallHit {
                         source: "fact".into(), project_name: proj, ref_id: id,
-                        title: path.unwrap_or_else(|| "project fact".into()), excerpt: truncate_text(&text, 180),
+                        title, excerpt: truncate_text(&text, 180),
                         timestamp: ts, is_stale: Some(status == "stale"),
-                    });
+                    }, coverage));
                 }
             }
         }
@@ -432,7 +434,8 @@ impl Store {
                 let (id, proj, title, note, ts) = row?;
                 let lower = format!("{title} {note}").to_ascii_lowercase();
                 if tokens.iter().any(|t| lower.contains(t)) && seen.insert(format!("session:{id}")) {
-                    results.push(RecallHit { source: "session".into(), project_name: Some(proj), ref_id: id, title, excerpt: truncate_text(&note, 180), timestamp: ts, is_stale: None });
+                    let coverage = text_term_coverage(trimmed, &lower);
+                    results.push((RecallHit { source: "session".into(), project_name: Some(proj), ref_id: id, title, excerpt: truncate_text(&note, 180), timestamp: ts, is_stale: None }, coverage));
                 }
             }
         }
@@ -445,7 +448,8 @@ impl Store {
             for row in stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?)))? {
                 let (id, proj, from_agent, body, ts) = row?;
                 if tokens.iter().any(|t| body.to_ascii_lowercase().contains(t)) && seen.insert(format!("handoff:{id}")) {
-                    results.push(RecallHit { source: "handoff".into(), project_name: Some(proj), ref_id: id, title: format!("handoff from {from_agent}"), excerpt: truncate_text(&body, 180), timestamp: ts, is_stale: None });
+                    let coverage = text_term_coverage(trimmed, &body);
+                    results.push((RecallHit { source: "handoff".into(), project_name: Some(proj), ref_id: id, title: format!("handoff from {from_agent}"), excerpt: truncate_text(&body, 180), timestamp: ts, is_stale: None }, coverage));
                 }
             }
         }
@@ -464,7 +468,8 @@ impl Store {
                         let ts = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
                         let subj = parts.next().unwrap_or("").trim();
                         if seen.insert(format!("git:{}:{hash}", proj.project.name)) {
-                            results.push(RecallHit { source: "git_commit".into(), project_name: Some(proj.project.name.clone()), ref_id: hash.into(), title: subj.into(), excerpt: subj.into(), timestamp: ts, is_stale: None });
+                            let coverage = text_term_coverage(trimmed, subj);
+                            results.push((RecallHit { source: "git_commit".into(), project_name: Some(proj.project.name.clone()), ref_id: hash.into(), title: subj.into(), excerpt: subj.into(), timestamp: ts, is_stale: None }, coverage));
                         }
                     }
                 }
@@ -474,7 +479,8 @@ impl Store {
         if let Ok(frics) = self.search_frictions(trimmed, None, 8) {
             for fr in frics {
                 if seen.insert(format!("friction:{}", fr.id)) {
-                    results.push(RecallHit {
+                    let coverage = text_term_coverage(trimmed, &format!("{} {} {} {}", fr.avoid_pattern, fr.symptom, fr.resolution.as_deref().unwrap_or(""), fr.path.as_deref().unwrap_or("")));
+                    results.push((RecallHit {
                         source: "friction".into(),
                         project_name: fr.project_name,
                         ref_id: fr.id,
@@ -482,19 +488,24 @@ impl Store {
                         excerpt: truncate_text(&fr.symptom, 180),
                         timestamp: fr.updated_at,
                         is_stale: Some(fr.status == FactStatus::Stale),
-                    });
+                    }, coverage));
                 }
             }
         }
 
         for hit in self.search_with_filters(Some(trimmed), SearchFilters { limit: capped, ..Default::default() })? {
             if seen.insert(format!("obj:{}", hit.object_id)) {
-                results.push(RecallHit { source: "object".into(), project_name: hit.project_name, ref_id: hit.path, title: hit.title, excerpt: truncate_text(&hit.snippet, 160), timestamp: 0, is_stale: None });
+                let coverage = hit.term_coverage;
+                results.push((RecallHit { source: "object".into(), project_name: hit.project_name, ref_id: hit.path, title: hit.title, excerpt: truncate_text(&hit.snippet, 160), timestamp: 0, is_stale: None }, coverage));
             }
         }
 
-        results.truncate(capped);
-        Ok(results)
+        // Abstain instead of returning memories that only share a stray word
+        // with the query: keep hits that cover enough of its content words.
+        let best_term_coverage = results.iter().map(|(_, c)| *c).fold(0.0_f64, f64::max);
+        let mut hits: Vec<RecallHit> = results.into_iter().filter(|(_, c)| is_relevant_coverage(*c)).map(|(h, _)| h).collect();
+        hits.truncate(capped);
+        Ok(RecallResult { query: trimmed.to_string(), no_relevant_memory: hits.is_empty(), best_term_coverage, hits })
     }
 }
 
@@ -550,6 +561,11 @@ mod tests {
         store.record_handoff(HandoffInput { project_name: "hey", from_agent: "claude-1", to_agent: Some("anti-2"), summary: "Fixed chamfer tokens", next_step: Some("Run tests"), files: &[], release_leases: true }).unwrap();
         assert!(store.list_leases(Some("hey")).unwrap().is_empty());
         let recall = store.recall_solutions("chamfer", 10).unwrap();
-        assert!(recall.iter().any(|r| r.source == "handoff"));
+        assert!(!recall.no_relevant_memory);
+        assert!(recall.hits.iter().any(|r| r.source == "handoff"));
+
+        let unrelated = store.recall_solutions("kubernetes ingress certificate", 10).unwrap();
+        assert!(unrelated.no_relevant_memory);
+        assert!(unrelated.hits.is_empty());
     }
 }

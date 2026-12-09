@@ -24,6 +24,16 @@ fn gold_suite_meets_thresholds() {
         report.baseline.mean_recall_at_k,
         report.baseline.mean_budgeted_yield
     );
+    let a = &report.abstention;
+    println!(
+        "abstention: false {}/{} {:?}, negatives {}/{} abstained (answered {:?})",
+        a.false_abstains.len(),
+        a.gold_cases,
+        a.false_abstains,
+        a.negative_cases - a.answered_negatives.len(),
+        a.negative_cases,
+        a.answered_negatives
+    );
     for run in &report.vos_runs {
         for case in &run.cases {
             println!(

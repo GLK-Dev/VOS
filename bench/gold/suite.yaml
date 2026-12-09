@@ -29,6 +29,11 @@ thresholds:
   min_mrr: 0.95
   min_f1: 0.55
   min_yield: 0.95
+  # Abstention: VOS answers "no relevant memory" when no hit covers at least
+  # 60% of the query's content words. Measured 2026-12-09: 0/15 gold cases
+  # abstained, 16/16 negatives abstained.
+  max_false_abstain: 0.0
+  min_negative_abstain: 0.9
 
 cases:
   # ---- ledger (Rust) ----
@@ -94,3 +99,55 @@ cases:
     project: gold-pixelflow
     query: command line arguments for width and method
     gold_files: [pixelflow/cli.py]
+
+# Negative queries: plausible questions about features neither corpus has.
+# VOS should abstain ("no relevant memory") instead of returning near misses.
+negatives:
+  - id: neg-ledger-migrations
+    project: gold-ledger
+    query: "how are database schema migrations applied on startup"
+  - id: neg-ledger-rate-limit
+    project: gold-ledger
+    query: "rate limit requests per client ip"
+  - id: neg-ledger-password-reset
+    project: gold-ledger
+    query: "send a password reset email to the user"
+  - id: neg-ledger-metrics
+    project: gold-ledger
+    query: "expose prometheus metrics endpoint"
+  - id: neg-ledger-tls
+    project: gold-ledger
+    query: "configure tls certificate for the server"
+  - id: neg-ledger-replication
+    project: gold-ledger
+    query: "replicate the log to follower nodes"
+  - id: neg-ledger-backup
+    project: gold-ledger
+    query: "take a nightly backup to object storage"
+  - id: neg-ledger-cors
+    project: gold-ledger
+    query: "cors headers for browser clients"
+  - id: neg-pixelflow-cuda
+    project: gold-pixelflow
+    query: "decode frames on the gpu with cuda"
+  - id: neg-pixelflow-watermark
+    project: gold-pixelflow
+    query: "add a text watermark to the output image"
+  - id: neg-pixelflow-s3
+    project: gold-pixelflow
+    query: "upload processed images to an s3 bucket"
+  - id: neg-pixelflow-video
+    project: gold-pixelflow
+    query: "extract frames from an mp4 video"
+  - id: neg-pixelflow-faces
+    project: gold-pixelflow
+    query: "detect faces before cropping"
+  - id: neg-pixelflow-exif
+    project: gold-pixelflow
+    query: "read exif orientation and rotate"
+  - id: neg-pixelflow-webp
+    project: gold-pixelflow
+    query: "encode output as webp"
+  - id: neg-pixelflow-docker
+    project: gold-pixelflow
+    query: "build a docker image for the service"

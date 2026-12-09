@@ -464,7 +464,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_recall",
-            "description": "Search across all registered projects' verified facts, handoffs, session notes, Git commits, and code/docs.",
+            "description": "Search across all registered projects' verified facts, handoffs, session notes, Git commits, and code/docs. Returns `no_relevant_memory: true` with no hits when nothing covers enough of the query's content words.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -516,7 +516,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_pack",
-            "description": "Compile a deterministic KV-cache-stable value-per-token context pack strictly within `budget` tokens.",
+            "description": "Compile a deterministic KV-cache-stable value-per-token context pack strictly within `budget` tokens. Sets `no_relevant_memory: true` (and omits goal-ranked code) when nothing indexed is relevant to the goal.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -212,6 +212,10 @@ pub struct SearchHit {
     pub score: f64,
     pub intent: QueryIntent,
     pub signals: Vec<SearchSignal>,
+    /// Fraction of the query's content words (length >= 3, not stopwords)
+    /// found in this hit's title, path, matched text, tags, or symbols.
+    /// `1.0` when the hit was not lexically scored against a query.
+    pub term_coverage: f64,
 }
 
 /// Timeline event entry for a project.
@@ -1291,6 +1295,18 @@ pub struct RecallHit {
     pub is_stale: Option<bool>,
 }
 
+/// Result of `vos recall`: relevant hits, or an explicit abstention.
+#[derive(Debug, Clone, Serialize)]
+pub struct RecallResult {
+    pub query: String,
+    /// `true` when no stored memory covers enough of the query's content
+    /// words to be trusted; `hits` is then empty.
+    pub no_relevant_memory: bool,
+    /// Best query-term coverage seen across all candidate memories.
+    pub best_term_coverage: f64,
+    pub hits: Vec<RecallHit>,
+}
+
 /// Single architectural boundary violation detected by `vos guard`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GuardViolation {
@@ -1380,6 +1396,12 @@ pub struct ContextPack {
     pub items_considered: usize,
     pub items_selected: usize,
     pub omitted_count: usize,
+    /// `true` when nothing indexed covers enough of the goal's content words;
+    /// goal-ranked code and symbol items are then left out and the pack holds
+    /// only general project context.
+    pub no_relevant_memory: bool,
+    /// Query-term coverage of the best goal search hit (`0.0` if none).
+    pub goal_term_coverage: f64,
     pub items: Vec<PackedItem>,
     pub rendered_markdown: String,
 }

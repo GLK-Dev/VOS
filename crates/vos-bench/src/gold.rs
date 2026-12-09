@@ -5,12 +5,16 @@
 //! each corpus into an in-memory store, runs VOS search and the lexical
 //! baseline, and fails if VOS drops below any threshold. It runs in CI, so a
 //! retrieval regression fails the build.
+//!
+//! The suite also checks abstention: gold queries must not be answered with
+//! "no relevant memory", while `negatives` (queries about topics absent from
+//! every corpus) must be.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use vos_store::Store;
+use vos_store::{Store, is_relevant_coverage};
 
 use crate::dataset::RetrievalTask;
 use crate::retrieval::{
@@ -37,6 +41,12 @@ pub struct GoldThresholds {
     pub min_f1: f64,
     #[serde(default)]
     pub min_yield: f64,
+    /// Highest tolerated fraction of gold cases on which VOS abstains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_false_abstain: Option<f64>,
+    /// Lowest tolerated fraction of negative queries on which VOS abstains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_negative_abstain: Option<f64>,
 }
 
 /// One labelled query.
@@ -46,6 +56,27 @@ pub struct GoldCase {
     pub query: String,
     pub project: String,
     pub gold_files: Vec<String>,
+}
+
+/// A query about something no corpus contains; VOS should abstain.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NegativeCase {
+    pub id: String,
+    pub query: String,
+    pub project: String,
+}
+
+/// Abstention outcome over gold and negative queries.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AbstentionSummary {
+    pub gold_cases: usize,
+    /// Gold case ids on which VOS reported no relevant memory.
+    pub false_abstains: Vec<String>,
+    pub false_abstain_rate: f64,
+    pub negative_cases: usize,
+    /// Negative case ids that VOS answered instead of abstaining.
+    pub answered_negatives: Vec<String>,
+    pub negative_abstain_rate: f64,
 }
 
 fn default_k() -> usize {
@@ -67,6 +98,8 @@ pub struct GoldSuite {
     #[serde(default)]
     pub thresholds: GoldThresholds,
     pub cases: Vec<GoldCase>,
+    #[serde(default)]
+    pub negatives: Vec<NegativeCase>,
 }
 
 impl GoldSuite {
@@ -85,6 +118,20 @@ impl GoldSuite {
             return Err(BenchError::Invalid("gold suite has no cases".to_string()));
         }
         let mut ids = std::collections::BTreeSet::new();
+        for neg in &self.negatives {
+            if !ids.insert(neg.id.as_str()) {
+                return Err(BenchError::Invalid(format!(
+                    "duplicate negative case id `{}`",
+                    neg.id
+                )));
+            }
+            if !self.projects.iter().any(|p| p.name == neg.project) {
+                return Err(BenchError::Invalid(format!(
+                    "negative case `{}` references unknown project `{}`",
+                    neg.id, neg.project
+                )));
+            }
+        }
         for case in &self.cases {
             if !ids.insert(case.id.as_str()) {
                 return Err(BenchError::Invalid(format!(
@@ -118,6 +165,7 @@ pub struct GoldReport {
     pub baseline: RunSummary,
     pub vos_runs: Vec<RetrievalRun>,
     pub baseline_runs: Vec<RetrievalRun>,
+    pub abstention: AbstentionSummary,
     /// Threshold violations; empty means the suite passed.
     pub failures: Vec<String>,
     pub passed: bool,
@@ -179,8 +227,26 @@ pub fn run_gold_suite(suite: &GoldSuite, base_dir: &Path) -> Result<GoldReport> 
     let vos = summarize(&all_cases(&vos_runs));
     let baseline = summarize(&all_cases(&baseline_runs));
 
+    let abstention = measure_abstention(&store, suite)?;
+
     let t = suite.thresholds;
     let mut failures = Vec::new();
+    if let Some(max) = t.max_false_abstain
+        && abstention.false_abstain_rate > max + 1e-9
+    {
+        failures.push(format!(
+            "false-abstain rate {:.3} exceeds {max:.3} ({:?})",
+            abstention.false_abstain_rate, abstention.false_abstains
+        ));
+    }
+    if let Some(min) = t.min_negative_abstain
+        && abstention.negative_abstain_rate + 1e-9 < min
+    {
+        failures.push(format!(
+            "negative abstain rate {:.3} is below {min:.3} (answered {:?})",
+            abstention.negative_abstain_rate, abstention.answered_negatives
+        ));
+    }
     for (label, value, min) in [
         ("MRR", vos.mrr, t.min_mrr),
         ("F1@k", vos.mean_f1_at_k, t.min_f1),
@@ -199,8 +265,52 @@ pub fn run_gold_suite(suite: &GoldSuite, base_dir: &Path) -> Result<GoldReport> 
         baseline,
         vos_runs,
         baseline_runs,
+        abstention,
         passed: failures.is_empty(),
         failures,
+    })
+}
+
+/// Whether VOS abstains on `query`: none of its hits covers enough of the
+/// query's content words. Mirrors the decision `vos pack` makes for a goal.
+fn abstains(store: &Store, query: &str, project: &str) -> Result<bool> {
+    let hits = store.search(query, Some(project), SEARCH_LIMIT)?;
+    let best = hits.iter().map(|h| h.term_coverage).fold(0.0_f64, f64::max);
+    Ok(!is_relevant_coverage(best))
+}
+
+fn measure_abstention(store: &Store, suite: &GoldSuite) -> Result<AbstentionSummary> {
+    let mut false_abstains = Vec::new();
+    for case in &suite.cases {
+        if abstains(store, &case.query, &case.project)? {
+            false_abstains.push(case.id.clone());
+        }
+    }
+    let mut answered_negatives = Vec::new();
+    for neg in &suite.negatives {
+        if !abstains(store, &neg.query, &neg.project)? {
+            answered_negatives.push(neg.id.clone());
+        }
+    }
+    let rate = |n: usize, total: usize| {
+        if total == 0 {
+            0.0
+        } else {
+            n as f64 / total as f64
+        }
+    };
+    let negative_cases = suite.negatives.len();
+    Ok(AbstentionSummary {
+        gold_cases: suite.cases.len(),
+        false_abstain_rate: rate(false_abstains.len(), suite.cases.len()),
+        false_abstains,
+        negative_cases,
+        negative_abstain_rate: if negative_cases == 0 {
+            0.0
+        } else {
+            1.0 - rate(answered_negatives.len(), negative_cases)
+        },
+        answered_negatives,
     })
 }
 
@@ -260,6 +370,8 @@ cases:
                 min_mrr: 0.5,
                 min_f1: 0.0,
                 min_yield: 0.0,
+                max_false_abstain: Some(0.0),
+                min_negative_abstain: Some(1.0),
             },
             cases: vec![GoldCase {
                 id: "c1".into(),
@@ -267,10 +379,17 @@ cases:
                 project: "tiny".into(),
                 gold_files: vec!["src/compaction.rs".into()],
             }],
+            negatives: vec![NegativeCase {
+                id: "n1".into(),
+                query: "upload thumbnails to a cdn".into(),
+                project: "tiny".into(),
+            }],
         };
         let report = run_gold_suite(&suite, dir.path()).unwrap();
         assert!(report.passed, "{report:#?}");
         assert_eq!(report.vos.cases, 1);
         assert_eq!(report.baseline.cases, 1);
+        assert!(report.abstention.false_abstains.is_empty());
+        assert!(report.abstention.answered_negatives.is_empty());
     }
 }

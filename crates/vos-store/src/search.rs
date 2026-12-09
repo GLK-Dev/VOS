@@ -125,6 +125,7 @@ impl SearchCandidate {
                 score: 0.0,
                 intent,
                 signals: Vec::new(),
+                term_coverage: 1.0,
             },
             chunk_hits: 0,
             matched_object_fts: false,
@@ -310,6 +311,7 @@ impl Store {
                 );
                 cand.hit.score = score;
                 cand.hit.signals = signals;
+                cand.hit.term_coverage = content_term_coverage(&cand, &query_terms);
                 cand.hit
             })
             .collect();
@@ -456,6 +458,7 @@ impl Store {
                     score,
                     intent,
                     signals,
+                    term_coverage: 1.0,
                 })
             },
         )?;
@@ -980,6 +983,88 @@ fn score_search_candidate(
     (total, signals)
 }
 
+/// Fraction of the query's content words that occur in the candidate's
+/// title, path, matched text, tags, or defined symbols. Long words also match
+/// by stem prefix so that "resizing" counts as present in "resize".
+fn content_term_coverage(cand: &SearchCandidate, query_terms: &[String]) -> f64 {
+    let content = content_terms(query_terms);
+    if content.is_empty() {
+        return 1.0;
+    }
+    let title_lower = cand.hit.title.to_lowercase();
+    let path_lower = cand.hit.path.to_lowercase();
+    let in_text = |needle: &str| {
+        title_lower.contains(needle)
+            || path_lower.contains(needle)
+            || cand.observed_text_lower.contains(needle)
+    };
+    let present = content
+        .iter()
+        .filter(|term| {
+            term_in_text(term, &in_text)
+                || cand.matched_tags.iter().any(|t| t == *term)
+                || cand.symbol_tokens.iter().any(|t| terms_share_stem(t, term))
+        })
+        .count();
+    present as f64 / content.len() as f64
+}
+
+/// Minimum fraction of a query's content words that the best piece of
+/// memory must cover before VOS treats it as relevant.
+///
+/// Calibrated on the gold corpora (`negatives` in `bench/gold/suite.yaml`): every gold
+/// query's top hit covers at least 0.67 of its content words, while queries
+/// about topics absent from the corpus peak at 0.50. Raw search scores do not
+/// separate the two sets (a negative query reached 68.2 against a gold
+/// minimum of 20.5), so abstention is decided on coverage instead.
+pub const MIN_RELEVANT_TERM_COVERAGE: f64 = 0.6;
+
+/// Fraction of `query`'s content words (length >= 3, not stopwords) that
+/// appear in `text`, using the same light stemming as search ranking.
+/// Returns `1.0` when the query has no content words.
+pub fn text_term_coverage(query: &str, text: &str) -> f64 {
+    let query_terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let content = content_terms(&query_terms);
+    if content.is_empty() {
+        return 1.0;
+    }
+    let text_lower = text.to_lowercase();
+    let in_text = |needle: &str| text_lower.contains(needle);
+    let present = content
+        .iter()
+        .filter(|term| term_in_text(term, &in_text))
+        .count();
+    present as f64 / content.len() as f64
+}
+
+/// Whether a coverage value clears [`MIN_RELEVANT_TERM_COVERAGE`].
+pub fn is_relevant_coverage(coverage: f64) -> bool {
+    coverage >= MIN_RELEVANT_TERM_COVERAGE
+}
+
+/// Query words that carry retrieval signal: at least three characters and
+/// not a stopword.
+fn content_terms(query_terms: &[String]) -> Vec<&str> {
+    query_terms
+        .iter()
+        .map(String::as_str)
+        .filter(|t| t.chars().count() >= 3 && !is_query_stopword(t))
+        .collect()
+}
+
+/// Whether `term` (or, for words of seven or more characters, its stem
+/// without the last three characters) occurs according to `in_text`.
+fn term_in_text(term: &str, in_text: &dyn Fn(&str) -> bool) -> bool {
+    if in_text(term) {
+        return true;
+    }
+    let len = term.chars().count();
+    len >= 7 && {
+        let stem: String = term.chars().take(len - 3).collect();
+        in_text(&stem)
+    }
+}
+
 /// Function words that carry no retrieval signal on their own.
 fn is_query_stopword(term: &str) -> bool {
     matches!(
@@ -1157,6 +1242,7 @@ mod tests {
             score,
             intent: QueryIntent::Code,
             signals: Vec::new(),
+            term_coverage: 1.0,
         }
     }
 
@@ -1835,5 +1921,19 @@ mod tests {
                 .iter()
                 .any(|s| s.label.contains("title") || s.label.contains("path"))
         );
+    }
+
+    #[test]
+    fn text_term_coverage_counts_content_words_with_stemming() {
+        // "the" and "to" are not content words; "indexing" stems to "index".
+        assert_eq!(text_term_coverage("the to", "anything"), 1.0);
+        assert_eq!(text_term_coverage("indexing files", "index all files"), 1.0);
+        assert_eq!(
+            text_term_coverage("rotate signing key", "the signing key"),
+            2.0 / 3.0
+        );
+        assert_eq!(text_term_coverage("prometheus metrics", "http router"), 0.0);
+        assert!(is_relevant_coverage(2.0 / 3.0));
+        assert!(!is_relevant_coverage(0.5));
     }
 }

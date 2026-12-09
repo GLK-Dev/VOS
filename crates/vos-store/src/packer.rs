@@ -6,7 +6,7 @@ use std::time::Instant;
 use vos_core::compact::compact_path;
 use vos_core::{ContextPack, GraphDirection, PackedItem};
 
-use crate::{SearchFilters, Store, StoreError};
+use crate::{SearchFilters, Store, StoreError, is_relevant_coverage};
 
 /// Estimates LLM token count deterministically (`~4` bytes per token, minimum `1`).
 pub fn estimate_tokens(text: &str) -> usize {
@@ -221,12 +221,27 @@ impl Store {
             );
         }
 
+        // Goal search runs first: its best query-term coverage decides
+        // whether anything indexed is relevant to the goal at all.
+        let search_hits = self
+            .search_with_filters(
+                Some(clean_goal),
+                SearchFilters {
+                    project: Some(project_name),
+                    limit: 8,
+                    ..SearchFilters::default()
+                },
+            )
+            .unwrap_or_default();
+        let goal_term_coverage = search_hits.iter().map(|h| h.term_coverage).fold(0.0_f64, f64::max);
+        let no_relevant_memory = !is_relevant_coverage(goal_term_coverage);
+
         // 4. Ranked AST Symbol slices matching goal.
         let sym_hits = self
             .search_symbols(clean_goal, Some(project_name), 10)
             .unwrap_or_default();
         let mut anchor_path: Option<String> = None;
-        for (idx, sym) in sym_hits.into_iter().take(6).enumerate() {
+        for (idx, sym) in sym_hits.into_iter().take(6).enumerate().filter(|_| !no_relevant_memory) {
             let rel = compact_path(&sym.path, root);
             if anchor_path.is_none() {
                 anchor_path = Some(rel.clone());
@@ -260,18 +275,8 @@ impl Store {
             );
         }
 
-        // 5. Ranked FTS5 file/chunk matches.
-        let search_hits = self
-            .search_with_filters(
-                Some(clean_goal),
-                SearchFilters {
-                    project: Some(project_name),
-                    limit: 8,
-                    ..SearchFilters::default()
-                },
-            )
-            .unwrap_or_default();
-        for (idx, hit) in search_hits.into_iter().take(6).enumerate() {
+        // 5. Ranked FTS5 file/chunk matches (searched above).
+        for (idx, hit) in search_hits.into_iter().take(6).enumerate().filter(|_| !no_relevant_memory) {
             let rel = compact_path(&hit.path, root);
             if anchor_path.is_none() {
                 anchor_path = Some(rel.clone());
@@ -443,8 +448,15 @@ impl Store {
         let omitted_count = items_considered.saturating_sub(items_selected);
         let utilization_ratio = ((used_tokens as f64 / budget as f64) * 1000.0).round() / 1000.0;
 
+        let abstain_note = if no_relevant_memory {
+            format!(
+                "No relevant memory: nothing indexed covers enough of this goal (best query-term coverage {goal_term_coverage:.2}); only general project context follows.\n"
+            )
+        } else {
+            String::new()
+        };
         let md = if prefix_stable {
-            let mut out = format!("# VOS Context Pack: `{}`\nGoal: {}\n", cont.resume.project.name, clean_goal);
+            let mut out = format!("# VOS Context Pack: `{}`\nGoal: {}\n{abstain_note}", cont.resume.project.name, clean_goal);
             let mut emitted_boundary = false;
             for item in &selected {
                 if !is_cache_stable_item(item) && !emitted_boundary {
@@ -462,7 +474,7 @@ impl Store {
             out
         } else {
             let mut out = format!(
-                "# VOS Context Pack: `{}`\nGoal: {}\nBudget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
+                "# VOS Context Pack: `{}`\nGoal: {}\n{abstain_note}Budget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
                 cont.resume.project.name, clean_goal, used_tokens, budget, items_selected, omitted_count
             );
             for item in &selected {
@@ -487,6 +499,8 @@ impl Store {
             items_considered,
             items_selected,
             omitted_count,
+            no_relevant_memory,
+            goal_term_coverage,
             items: selected,
             rendered_markdown: md,
         })
@@ -573,7 +587,7 @@ fn volatile_tier_rank(kind: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{UpsertObjectInput};
+    use crate::{MIN_RELEVANT_TERM_COVERAGE, UpsertObjectInput};
     use tempfile::TempDir;
     use vos_core::{ObjectKind, SymbolInput, SymbolKind};
 
@@ -652,5 +666,13 @@ mod tests {
             .unwrap();
         assert_eq!(before_prefix, after_prefix);
         assert!(after.volatile_tokens > 0);
+        assert!(!after.no_relevant_memory);
+
+        let unrelated = store
+            .compile_context_pack("web", "configure prometheus metrics exporter", 1500)
+            .unwrap();
+        assert!(unrelated.no_relevant_memory);
+        assert!(unrelated.goal_term_coverage < MIN_RELEVANT_TERM_COVERAGE);
+        assert!(unrelated.rendered_markdown.contains("No relevant memory"));
     }
 }

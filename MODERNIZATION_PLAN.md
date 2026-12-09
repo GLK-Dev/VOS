@@ -118,6 +118,11 @@ mandatory daemons, no LLM calls inside the core.
    - Track scope (file, module, repo) to prevent overgeneralization.
 3. **Abstention**: `vos_recall` and `vos_pack` return an explicit `no_relevant_memory` when the
    score falls below a threshold calibrated on natural no-gold samples (see F5).
+   **Done (2026-12-09):** The decision uses query-term coverage, not score, because scores
+   overlap: one negative scored 68.2 while the lowest gold top score was 20.5. The threshold is
+   0.6: gold top hits cover at least 0.67 of their query words, negatives at most 0.50. The gold
+   suite now has 16 negatives, and its CI gate measures 0/15 false abstains and 16/16 negatives
+   abstained.
 4. **Memory taxonomy**: tag objects as episodic, semantic or procedural. Procedural memory
    (playbooks distilled from verified successful sessions) is exported as **Agent Skills**
    (`SKILL.md`).
