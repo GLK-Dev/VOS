@@ -11,7 +11,7 @@ use vos_core::compact::{
 use vos_core::util::now_unix;
 use vos_core::{GraphDirection, ObjectKind};
 use vos_indexer::{IndexOptions, IndexReport, InitOptions, index_path_with_options, init_project};
-use vos_store::{FrictionInput, HandoffInput, SearchFilters, Store};
+use vos_store::{FrictionInput, HandoffInput, PlaybookOptions, SearchFilters, Store};
 
 use crate::McpError;
 
@@ -614,6 +614,21 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "vos_skills",
+            "description": "Procedural memory: playbooks distilled from verified successful sessions, rendered as Agent Skills SKILL.md text (read-only; use `vos skill export` to write files). Action `taxonomy` counts episodic/semantic/procedural memory.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "taxonomy"] },
+                    "project": { "type": "string" },
+                    "min_sessions": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "min_quality": { "type": "integer", "minimum": 1, "maximum": 5 }
+                },
+                "required": ["project"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "vos_sync",
             "description": "Export or import Git-portable `.vos/memory.jsonl` project memory (facts, frictions, handoffs).",
             "inputSchema": {
@@ -968,6 +983,33 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
             Ok(serde_json::to_value(store.build_repomap(project, focus, budget)?)?)
         }
         "vos_friction" => handle_friction(store, &args_obj),
+        "vos_skills" => {
+            let project = require_str(&args_obj, "project")?;
+            match opt_str(&args_obj, "action")?.unwrap_or("list") {
+                "list" => {
+                    let mut opts = PlaybookOptions::default();
+                    if let Some(n) = opt_usize(&args_obj, "min_sessions")? {
+                        opts.min_sessions = n.clamp(1, 100);
+                    }
+                    if let Some(q) = opt_usize(&args_obj, "min_quality")? {
+                        opts.min_quality = u8::try_from(q.clamp(1, 5)).unwrap_or(4);
+                    }
+                    let skills: Vec<Value> = store
+                        .distill_playbooks(project, opts)?
+                        .into_iter()
+                        .map(|pb| {
+                            let skill_md = vos_core::render_skill_md(&pb);
+                            json!({ "playbook": pb, "skill_md": skill_md })
+                        })
+                        .collect();
+                    Ok(json!({ "project": project, "skills": skills }))
+                }
+                "taxonomy" => Ok(serde_json::to_value(store.memory_taxonomy(project)?)?),
+                other => Err(McpError::InvalidParams(format!(
+                    "invalid vos_skills action '{other}'; expected list or taxonomy"
+                ))),
+            }
+        }
         "vos_sync" => {
             let action = require_str(&args_obj, "action")?;
             let project = require_str(&args_obj, "project")?;

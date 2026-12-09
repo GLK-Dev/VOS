@@ -748,6 +748,7 @@ fn push_candidate(
         tokens,
         value,
         efficiency,
+        memory_class: vos_core::MemoryClass::of_kind(kind),
     });
 }
 

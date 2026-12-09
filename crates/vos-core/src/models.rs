@@ -1466,6 +1466,9 @@ pub struct PackedItem {
     pub tokens: usize,
     pub value: f64,
     pub efficiency: f64,
+    /// Episodic, semantic or procedural memory; absent for workspace content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_class: Option<crate::MemoryClass>,
 }
 
 /// Token-budgeted compiled context package returned by `vos pack`.

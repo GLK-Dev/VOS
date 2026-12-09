@@ -143,6 +143,13 @@ mandatory daemons, no LLM calls inside the core.
 4. **Memory taxonomy**: tag objects as episodic, semantic or procedural. Procedural memory
    (playbooks distilled from verified successful sessions) is exported as **Agent Skills**
    (`SKILL.md`).
+   **Done (2026-12-09):** `vos_core::MemoryClass::of_kind` derives the class from the object
+   kind, so no migration is needed; every pack item carries `memory_class`. A session is
+   successful when it ended, changed files and scored recovery quality >= 4. Playbooks are built
+   per productive area from deduplicated, lint-clean stop notes, active rules and frictions, and
+   need at least 2 evidence sessions. `vos skill list|export|taxonomy` and the read-only MCP tool
+   `vos_skills` expose them. Export writes `.claude/skills/<name>/SKILL.md` and never overwrites
+   a file whose frontmatter lacks `generated-by: vos`.
 5. **Task-type routing**: test lookup → `affected-tests`; stack trace → symbol and FTS; edit →
    ripple set; doc question → FTS doc boost; otherwise RepoMap.
    **Done (2026-12-09):** `vos_core::task_route::classify_task` uses keywords and goal shape, with

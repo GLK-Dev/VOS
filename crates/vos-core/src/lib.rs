@@ -2,12 +2,14 @@
 
 pub mod compact;
 pub mod error;
+pub mod memory_class;
 pub mod memory_lint;
 pub mod models;
 pub mod task_route;
 pub mod util;
 
 pub use error::VosError;
+pub use memory_class::{MemoryClass, Playbook, PlaybookPitfall, render_skill_md, skill_name};
 pub use task_route::{TaskType, TraceAnchors, classify_task, extract_trace_anchors};
 pub use models::{
     ActiveArea, AffectedTest, AffectedTestsReport, AgentHandoff, ArchaeologyReport, AreaCoverage,

@@ -435,7 +435,7 @@ impl Store {
              FROM work_sessions ws
              JOIN projects p ON p.id = ws.project_id
              WHERE (?1 IS NULL OR p.name = ?1)
-             ORDER BY ws.started_at DESC
+             ORDER BY ws.started_at DESC, ws.rowid DESC
              LIMIT ?2",
         )?;
         let rows = stmt.query_map(params![project_name, capped], map_session_row)?;

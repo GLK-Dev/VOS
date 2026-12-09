@@ -16,6 +16,7 @@ mod graph;
 mod guard;
 mod hud;
 mod packer;
+mod playbook;
 mod insight;
 mod queries;
 mod recovery;
@@ -45,6 +46,7 @@ pub use graph::ActiveObjectRef;
 pub use guard::{GuardRule, parse_vos_rules_toml};
 pub use hud::render_constellation_ascii;
 pub use packer::estimate_tokens;
+pub use playbook::{MemoryKindCount, MemoryTaxonomy, PlaybookOptions, SkillExport};
 pub use search::{MIN_RELEVANT_TERM_COVERAGE, SearchFilters, is_relevant_coverage, text_term_coverage};
 pub use workflow::format_recovery_log_row;
 

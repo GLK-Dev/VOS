@@ -2005,3 +2005,36 @@ fn cli_v30_mcp_streamable_http_works() {
     let status = guard.0.wait().unwrap();
     assert!(status.success(), "vos mcp --http exited with {status}");
 }
+#[test]
+fn cli_skill_exports_playbooks_from_successful_sessions() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("vos.db");
+    let proj = tmp.path().join("skillproj");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::write(proj.join("src/lib.rs"), "pub fn v1() {}\n").unwrap();
+    let proj_s = proj.to_str().unwrap();
+    assert_vos_ok(&db, &["project", "create", "skillproj", proj_s]);
+    assert_vos_ok(&db, &["index", proj_s, "--project", "skillproj"]);
+
+    for (i, note) in ["Ran cargo test before commit", "Kept public API stable"].iter().enumerate() {
+        std::thread::sleep(std::time::Duration::from_millis(1050));
+        assert_vos_ok(&db, &["session", "start", "skillproj"]);
+        std::thread::sleep(std::time::Duration::from_millis(1050));
+        fs::write(proj.join(format!("src/m{i}.rs")), "pub fn f() {}\n").unwrap();
+        assert_vos_ok(&db, &["session", "stop", "skillproj", "--quality", "5", "--note", note]);
+    }
+
+    let list = assert_vos_ok(&db, &["--json", "skill", "list", "skillproj"]);
+    let val: serde_json::Value = serde_json::from_str(&list).expect("skill list json");
+    assert_eq!(val[0]["name"], "vos-skillproj-src");
+    assert_eq!(val[0]["steps"].as_array().map(Vec::len), Some(2));
+
+    let taxonomy = assert_vos_ok(&db, &["--json", "skill", "taxonomy", "skillproj"]);
+    let tax: serde_json::Value = serde_json::from_str(&taxonomy).expect("taxonomy json");
+    assert_eq!(tax["procedural"], 1);
+
+    assert_vos_ok(&db, &["skill", "export", "skillproj"]);
+    let md = fs::read_to_string(proj.join(".claude/skills/vos-skillproj-src/SKILL.md")).unwrap();
+    assert!(md.starts_with("---\nname: vos-skillproj-src\n"));
+    assert!(md.contains("1. Ran cargo test before commit"));
+}

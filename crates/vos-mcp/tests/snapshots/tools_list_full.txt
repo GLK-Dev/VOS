@@ -37,6 +37,7 @@ vos_roi
 vos_discover
 vos_repomap
 vos_friction
+vos_skills
 vos_sync
 vos_callers
 vos_scip_import

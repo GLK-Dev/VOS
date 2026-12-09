@@ -37,6 +37,14 @@ Search ranking (symbol-aware scoring, `crates/vos-store/src/search.rs`):
 - **Relative score floor:** Query results drop hits scoring below 25% of the top hit (the top hit is always kept; nothing is dropped when the top score is not positive). Measured on 2026-12-09, gold F1@5 rose from 0.376 to **0.624** (baseline 0.396), MRR stayed at 1.000, and recall@5 and yield went from 1.000 to 0.967 because `ledger-compaction` loses its weakly scored second gold file. The CI threshold `min_f1` was raised from 0.35 to 0.55. The live suite is unchanged (Top-5 43/45, MRR 0.778, cross-project recall 5/6) while returning 234 hits instead of 250.
 - **Plain-word symbol names:** The symbol boost also applies to short queries when every content term (3+ characters, not a stopword) of a multi-term query lands in one defined symbol, so `active area` reaches `compute_active_areas` / `ActiveArea`. Measured on 2026-12-09: gold unchanged (MRR 1.000, F1@5 0.624); live Top-5 rose from 43/45 to **44/45** and MRR from 0.778 to 0.780. The remaining miss, `clippy`, is left as is: its expected `deny.toml` never mentions clippy, and the files ranked above `CONTRIBUTING.md` (audit reports, `scripts/test_all.ps1`) discuss clippy more often.
 
+Phase C (`v3.3`) memory taxonomy:
+
+- **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).
+- **Playbooks from verified successful sessions (`crates/vos-store/src/playbook.rs`):** A session counts as successful when it has ended, changed at least one file and scored recovery quality >= 4. Per productive area, VOS distills deduplicated lint-clean stop notes (oldest first), active rules, active frictions as pitfalls, and co-changed areas. An area needs at least 2 evidence sessions.
+- **Agent Skills export:** `vos skill export [--out DIR]` writes `<name>/SKILL.md` (default `<project root>/.claude/skills`) with `name`/`description`/`metadata` frontmatter. Files without the `generated-by: vos` marker are user-authored and never overwritten.
+- **CLI and MCP:** `vos skill list|export|taxonomy` (all support `--json`; `--min-sessions`, `--min-quality`), plus the read-only MCP tool `vos_skills` (`list` returns playbooks with rendered `SKILL.md`; `taxonomy` returns per-class counts).
+- **Deterministic session order:** `list_sessions` breaks `started_at` ties by insertion order.
+
 Phase C (`v3.3`) task routing:
 
 - **Task-type classification (`vos_core::task_route`):** each pack goal is classified, deterministically and without model calls, as `test_lookup`, `stack_trace`, `edit`, `doc_question` or `general`. `ContextPack.task_type` reports it, and the pack markdown prints a `Task:` line.
