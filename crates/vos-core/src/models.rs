@@ -1665,6 +1665,32 @@ pub struct SymbolEdgeRecord {
     pub line_no: usize,
 }
 
+/// A file in the ripple edit set, ranked by how strongly the edit reaches it.
+#[derive(Debug, Clone, Serialize)]
+pub struct RippleFile {
+    pub path: String,
+    /// Sum of per-reason weights: defines 4, calls 3, co-change 2 x ratio,
+    /// test 1, callee 1 (rounded to two decimals).
+    pub score: f64,
+    pub reasons: Vec<String>,
+}
+
+/// Everything an edit to one symbol is likely to touch (`vos ripple`): its
+/// definitions, callers, callees, tests and Git co-change partners, merged
+/// into a ranked multi-file edit set.
+#[derive(Debug, Clone, Serialize)]
+pub struct RippleReport {
+    pub project_name: String,
+    pub symbol: String,
+    pub definitions: Vec<SymbolRecord>,
+    pub callers: Vec<SymbolEdgeRecord>,
+    pub callees: Vec<SymbolEdgeRecord>,
+    pub tests: Vec<AffectedTest>,
+    pub co_change: Vec<CoChangePartner>,
+    pub edit_set: Vec<RippleFile>,
+    pub suggested_commands: Vec<String>,
+}
+
 /// Summary of importing compiler-accurate SCIP JSON definitions and references (`vos index --scip`).
 #[derive(Debug, Clone, Serialize)]
 pub struct ScipImportReport {

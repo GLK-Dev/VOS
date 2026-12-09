@@ -58,6 +58,16 @@ Phase D (`v3.4`) watch mode:
 - **Resilient watch loop (`WatchEvent::{Synced, Failed}`):** After the initial run, a failed re-index (a vanished root, or a file locked mid-write) is reported and retried on the next cycle instead of ending the watch.
 - **Output:** The CLI line now shows `reused` and changed `dirs`.
 
+Phase D (`v3.4`) ripple:
+
+- **`vos ripple <symbol> --project P [--limit N] [--json]` / MCP `vos_ripple`:** Shows what an edit to one symbol affects:
+  - its definitions;
+  - its callers and callees;
+  - affected tests (callers inside test files count as direct tests);
+  - Git co-change partners of up to 3 definition files.
+- **Ranked edit set:** Every signal is merged into one file list. Weights: defines 4, calls 3, co-change 2 × coupling ratio, test 1, callee 1. Each distinct reason counts once per file. Ties break by path, and the list is capped at 20 files. Suggested test commands are included.
+- **Errors:** An unknown symbol (no definition and no call edges) returns `NotFound`. A symbol without a definition never falls back to the dirty Git files when looking up tests.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

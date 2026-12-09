@@ -24,7 +24,7 @@ pub use models::{
     ProjectEvolution, ProjectFact, ProjectFriction, ProjectGraph, ProjectHealth, ProjectOwnership,
     ProjectResume, ProjectSnapshot, ProjectStart, ProjectStatus, ProjectSummary, QueryIntent,
     RecallHit, RecallResult, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RelationType,
-    RepoMapEntry, RepoMapReport, RiskLevel, RoiCommandStats, RoiReport, ScipImportReport,
+    RepoMapEntry, RepoMapReport, RippleFile, RippleReport, RiskLevel, RoiCommandStats, RoiReport, ScipImportReport,
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchBenchmarkSuite,
     SearchHit, SearchSignal, SearchVisibility, SemanticIndexReport, SessionStats, SnapshotDiff,
     SymbolEdgeInput, SymbolEdgeRecord, SymbolInput, SymbolKind, SymbolRecord, SyncReport,

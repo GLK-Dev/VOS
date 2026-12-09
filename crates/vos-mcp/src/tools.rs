@@ -665,6 +665,20 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "vos_ripple",
+            "description": "Edit ripple of a symbol before a multi-file change: definitions, callers, callees, affected tests and Git co-change partners, merged into a ranked edit set with test commands.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "symbol": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                },
+                "required": ["project", "symbol"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "vos_scip_import",
             "description": "Import compiler-accurate SCIP JSON definitions and reference edges (`scip print --json`).",
             "inputSchema": {
@@ -1040,6 +1054,12 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
                 store.symbol_callers(project, symbol, limit)?
             };
             Ok(serde_json::to_value(edges)?)
+        }
+        "vos_ripple" => {
+            let project = require_str(&args_obj, "project")?;
+            let symbol = require_str(&args_obj, "symbol")?;
+            let limit = opt_usize(&args_obj, "limit")?.unwrap_or(25).clamp(1, 100);
+            Ok(serde_json::to_value(store.symbol_ripple(project, symbol, limit)?)?)
         }
         "vos_scip_import" => {
             let project = require_str(&args_obj, "project")?;

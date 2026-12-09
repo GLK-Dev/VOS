@@ -173,6 +173,9 @@ mandatory daemons, no LLM calls inside the core.
    and retried instead of aborting. Polling stays: no OS-notify dependency, and it is deterministic.
 3. **`vos_ripple`**: given an edited symbol, return the callers, callees, tests and co-change set
    (from git history) for multi-file edits (F6).
+   **Done (2026-12-09):** `vos ripple` / `vos_ripple` merges the definitions, call edges,
+   affected tests (test-file callers count as direct) and Git co-change partners into a ranked
+   edit set: defines 4, calls 3, co-change 2 × ratio, test 1, callee 1; capped at 20 files.
 4. **Learned pack utilities**: estimate each item's marginal value from ROI telemetry
    (leave-one-out and Shapley approximation, deterministic), and feed it into the knapsack (F7).
 5. Stable object IDs and `ttlMs` in pack output, for client and KV caches (F9).

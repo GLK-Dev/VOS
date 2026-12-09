@@ -22,6 +22,7 @@ mod insight;
 mod queries;
 mod recovery;
 mod repomap;
+mod ripple;
 mod roi;
 mod search;
 mod semantic;

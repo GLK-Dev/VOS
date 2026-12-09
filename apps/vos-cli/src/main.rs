@@ -363,6 +363,17 @@ enum Commands {
         #[arg(long, default_value_t = 25)]
         limit: usize,
     },
+    /// Edit ripple of a symbol: definitions, callers, callees, tests and Git co-change, ranked into an edit set.
+    Ripple {
+        /// Symbol about to be edited (function, struct, trait, class).
+        symbol: String,
+        /// Registered project name.
+        #[arg(long)]
+        project: String,
+        /// Maximum number of callers and callees to collect.
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
+    },
     /// Full-text search across indexed objects and chunks (optionally filtered by --tag, --kind, or --since).
     Search {
         /// Search query string (optional when --tag, --kind, or --since is specified).
@@ -1846,6 +1857,36 @@ fn execute_cli(cli: Cli) -> Result<()> {
                         e.from_path, e.line_no, e.source, e.from_symbol, e.edge_kind, e.to_symbol
                     );
                 }
+            }
+        }
+        Commands::Ripple {
+            symbol,
+            project,
+            limit,
+        } => {
+            let report = store.symbol_ripple(&project, &symbol, limit)?;
+            if json {
+                return print_json(&report);
+            }
+            println!("Ripple of `{}` in `{}`", report.symbol, report.project_name);
+            for d in &report.definitions {
+                println!("  defined: {}:{} [{}] {}", d.path, d.start_line, d.kind.as_str(), d.signature);
+            }
+            println!(
+                "  callers: {}  callees: {}  tests: {}  co-change: {}",
+                report.callers.len(),
+                report.callees.len(),
+                report.tests.len(),
+                report.co_change.len()
+            );
+            if !report.edit_set.is_empty() {
+                println!("Edit set:");
+                for f in &report.edit_set {
+                    println!("  {:>5.2}  {}  ({})", f.score, f.path, f.reasons.join(", "));
+                }
+            }
+            for cmd in &report.suggested_commands {
+                println!("Run: {cmd}");
             }
         }
         Commands::Search {

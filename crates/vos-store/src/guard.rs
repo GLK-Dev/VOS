@@ -577,7 +577,7 @@ fn read_cargo_package_name(pkg_dir: &Path) -> Option<String> {
     None
 }
 
-fn is_test_file_path(rel: &str) -> bool {
+pub(crate) fn is_test_file_path(rel: &str) -> bool {
     let lower = rel.to_ascii_lowercase();
     lower.contains("/tests/")
         || lower.starts_with("tests/")

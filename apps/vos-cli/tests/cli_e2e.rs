@@ -2038,3 +2038,101 @@ fn cli_skill_exports_playbooks_from_successful_sessions() {
     assert!(md.starts_with("---\nname: vos-skillproj-src\n"));
     assert!(md.contains("1. Ran cargo test before commit"));
 }
+
+fn git_in(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+#[test]
+fn cli_ripple_merges_callers_tests_and_git_co_change() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("vos.db");
+    let proj = dir.path().join("rippleapp");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::create_dir_all(proj.join("tests")).unwrap();
+    fs::create_dir_all(proj.join("docs")).unwrap();
+    fs::write(
+        proj.join("Cargo.toml"),
+        "[package]\nname = \"rippleapp\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("src/engine.rs"),
+        "pub fn compute_hash(v: &str) -> usize { v.len() }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("src/main.rs"),
+        "mod engine;\nfn run_cli() -> usize { engine::compute_hash(\"ok\") }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("tests/engine_smoke.rs"),
+        "fn smoke() { let _ = rippleapp::engine::compute_hash(\"x\"); }\n",
+    )
+    .unwrap();
+    fs::write(proj.join("docs/engine.md"), "# Engine\nv1\n").unwrap();
+
+    let git_ok = git_in(&proj, &["init"])
+        && git_in(&proj, &["config", "user.email", "vos@example.com"])
+        && git_in(&proj, &["config", "user.name", "VOS Test"])
+        && git_in(&proj, &["add", "."])
+        && git_in(&proj, &["commit", "-m", "initial"]);
+    if git_ok {
+        fs::write(proj.join("src/engine.rs"), "pub fn compute_hash(v: &str) -> usize { v.len() + 1 }\n").unwrap();
+        fs::write(proj.join("docs/engine.md"), "# Engine\nv2\n").unwrap();
+        assert!(git_in(&proj, &["commit", "-am", "tweak hash"]));
+    }
+
+    assert_vos_ok(&db, &["project", "create", "rippleapp", proj.to_str().unwrap()]);
+    assert_vos_ok(&db, &["index", proj.to_str().unwrap(), "--project", "rippleapp"]);
+
+    let out = assert_vos_ok(&db, &["ripple", "compute_hash", "--project", "rippleapp", "--json"]);
+    let val: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(val["symbol"], "compute_hash");
+    assert_eq!(val["definitions"][0]["path"], "src/engine.rs");
+    let callers: Vec<&str> = val["callers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["from_symbol"].as_str())
+        .collect();
+    assert!(callers.contains(&"run_cli"), "callers: {callers:?}");
+
+    let edit_set = val["edit_set"].as_array().unwrap();
+    let defining = edit_set
+        .iter()
+        .find(|f| f["path"] == "src/engine.rs")
+        .expect("definition file in edit set");
+    assert!(defining["reasons"].as_array().unwrap().iter().any(|r| r == "defines"));
+    let paths: Vec<&str> = edit_set.iter().filter_map(|f| f["path"].as_str()).collect();
+    assert!(paths.contains(&"src/main.rs"), "edit set: {paths:?}");
+    let tests: Vec<&str> = val["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["path"].as_str())
+        .collect();
+    assert!(tests.contains(&"tests/engine_smoke.rs"), "tests: {tests:?}");
+    if git_ok {
+        let co: Vec<&str> = val["co_change"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|p| p["path"].as_str())
+            .collect();
+        assert!(co.contains(&"docs/engine.md"), "co-change: {co:?}");
+        assert!(paths.contains(&"docs/engine.md"), "edit set: {paths:?}");
+    }
+
+    let text = assert_vos_ok(&db, &["ripple", "compute_hash", "--project", "rippleapp"]);
+    assert!(text.contains("Edit set:"));
+
+    let (ok, _, _) = run_vos(&db, &["ripple", "no_such_symbol_xyz", "--project", "rippleapp"]);
+    assert!(!ok);
+}
