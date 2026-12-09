@@ -96,6 +96,9 @@ struct SearchCandidate {
     observed_text_lower: String,
     /// Lowercased identifier tokens from symbols the object defines.
     symbol_tokens: HashSet<String>,
+    /// Identifier tokens of each defined symbol, kept per symbol so a query
+    /// can be recognised as naming one symbol in plain words.
+    symbol_names: Vec<Vec<String>>,
 }
 
 impl SearchCandidate {
@@ -132,6 +135,7 @@ impl SearchCandidate {
             object_bm25: None,
             observed_text_lower: String::new(),
             symbol_tokens: HashSet::new(),
+            symbol_names: Vec::new(),
         }
     }
 }
@@ -331,7 +335,9 @@ impl Store {
             }
             let names = stmt.query_map(params![object_id], |row| row.get::<_, String>(0))?;
             for name in names {
-                cand.symbol_tokens.extend(identifier_tokens(&name?));
+                let tokens = identifier_tokens(&name?);
+                cand.symbol_tokens.extend(tokens.iter().cloned());
+                cand.symbol_names.push(tokens);
             }
         }
         Ok(())
@@ -890,7 +896,19 @@ fn score_search_candidate(
     let identifier_query = query_terms
         .iter()
         .any(|t| t.contains('_') || t.contains("::"));
-    if symbol_terms > 0 && (!broad_query || identifier_query) {
+    // "active area" spells `compute_active_areas` / `ActiveArea` in plain
+    // words: every content term of a multi-term query lands in one symbol.
+    let content_terms: Vec<&String> = query_terms
+        .iter()
+        .filter(|t| t.len() >= 3 && !is_query_stopword(t))
+        .collect();
+    let names_one_symbol = content_terms.len() >= 2
+        && cand.symbol_names.iter().any(|tokens| {
+            content_terms
+                .iter()
+                .all(|term| tokens.iter().any(|t| terms_share_stem(t, term)))
+        });
+    if symbol_terms > 0 && (!broad_query || identifier_query || names_one_symbol) {
         signals.push(SearchSignal {
             label: format!("defines matching symbol ({symbol_terms} terms)"),
             delta: (symbol_terms as f64 * SYMBOL_TERM_BOOST).min(SYMBOL_MAX_BOOST),
@@ -1718,6 +1736,73 @@ mod tests {
                 .signals
                 .iter()
                 .any(|s| s.label == "concept document boost")
+        );
+    }
+
+    #[test]
+    fn short_query_naming_one_symbol_boosts_its_definition() {
+        let mut store = Store::open_in_memory().unwrap();
+        let proj = store.create_project("demo", None, None).unwrap();
+
+        let mut batch = store.begin_index_batch().unwrap();
+        batch
+            .upsert_object(UpsertObjectInput {
+                project_id: Some(proj.id.clone()),
+                path: "/repo/src/cli.rs".to_string(),
+                kind: ObjectKind::Code,
+                title: "cli.rs".to_string(),
+                summary: None,
+                content_hash: "m1".to_string(),
+                size_bytes: 200,
+                modified_at: 1000,
+                is_noise: false,
+                chunks: vec![
+                    "Print which area of the repository holds the most active work.".to_string(),
+                ],
+            })
+            .unwrap();
+        let recovery_id = match batch
+            .upsert_object(UpsertObjectInput {
+                project_id: Some(proj.id.clone()),
+                path: "/repo/src/recovery.rs".to_string(),
+                kind: ObjectKind::Code,
+                title: "recovery.rs".to_string(),
+                summary: None,
+                content_hash: "r1".to_string(),
+                size_bytes: 120,
+                modified_at: 1000,
+                is_noise: false,
+                chunks: vec!["fn compute_active_areas(events) groups recent edits".to_string()],
+            })
+            .unwrap()
+        {
+            crate::UpsertOutcome::Added(id)
+            | crate::UpsertOutcome::Modified(id)
+            | crate::UpsertOutcome::Restored(id)
+            | crate::UpsertOutcome::Unchanged(id) => id,
+        };
+        batch
+            .sync_symbols(
+                &recovery_id,
+                &[vos_core::SymbolInput {
+                    name: "compute_active_areas".to_string(),
+                    kind: vos_core::SymbolKind::Fn,
+                    signature: "fn compute_active_areas(events)".to_string(),
+                    start_line: 1,
+                    end_line: 1,
+                }],
+                true,
+            )
+            .unwrap();
+        batch.commit().unwrap();
+
+        let hits = store.search("active area", Some("demo"), 5).unwrap();
+        assert_eq!(hits[0].title, "recovery.rs");
+        assert!(
+            hits[0]
+                .signals
+                .iter()
+                .any(|s| s.label.starts_with("defines matching symbol"))
         );
     }
 

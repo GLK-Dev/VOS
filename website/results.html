@@ -107,15 +107,15 @@ cargo test -p vos-bench --test gold_ci -- --nocapture</code></pre>
             <tr><th data-en="Metric" data-ru="Метрика">Metric</th><th data-en="Value" data-ru="Значение">Value</th></tr>
           </thead>
           <tbody>
-            <tr><td>MRR</td><td class="vos-col">0.778</td></tr>
+            <tr><td>MRR</td><td class="vos-col">0.780</td></tr>
             <tr><td>Top-1</td><td>3 / 3</td></tr>
             <tr><td>Top-3</td><td>19 / 19</td></tr>
-            <tr><td>Top-5</td><td>43 / 45</td></tr>
+            <tr><td>Top-5</td><td>44 / 45</td></tr>
           </tbody>
         </table>
       </div>
       <p><strong data-en="Known misses:" data-ru="Известные промахи:">Known misses:</strong>
-        <span data-en="the queries “clippy” and “active area” do not return their expected file in the top 5. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such." data-ru="запросы «clippy» и «active area» не возвращают ожидаемый файл в top-5. До ограничения по проектам тот же набор давал MRR 0.699, потому что файлы других зарегистрированных проектов занимали верхние места. Это была проблема гигиены бенчмарка, а не улучшение ранжирования, и мы так её и называем.">the queries “clippy” and “active area” do not return their expected file in the top 5. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such.</span>
+        <span data-en="the query “clippy” does not return its expected file in the top 5: the expected <code>deny.toml</code> never mentions clippy, and audit reports that discuss clippy more often rank above <code>CONTRIBUTING.md</code>. We do not tune the ranker to that label. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such." data-ru="запрос «clippy» не возвращает ожидаемый файл в top-5: ожидаемый <code>deny.toml</code> вообще не упоминает clippy, а аудит-отчёты, где clippy обсуждается чаще, стоят выше <code>CONTRIBUTING.md</code>. Подгонять ранжирование под эту метку мы не стали. До ограничения по проектам тот же набор давал MRR 0.699, потому что файлы других зарегистрированных проектов занимали верхние места. Это была проблема гигиены бенчмарка, а не улучшение ранжирования, и мы так её и называем.">the query “clippy” does not return its expected file in the top 5: the expected <code>deny.toml</code> never mentions clippy, and audit reports that discuss clippy more often rank above <code>CONTRIBUTING.md</code>. We do not tune the ranker to that label. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such.</span>
       </p>
       <p data-en="This suite depends on a private local database, so it is not reproducible outside the author's machine. The gold suite above is the reproducible one." data-ru="Этот набор зависит от приватной локальной базы, поэтому вне машины автора он не воспроизводится. Воспроизводимый набор — gold-набор выше.">This suite depends on a private local database, so it is not reproducible outside the author's machine. The gold suite above is the reproducible one.</p>
     </div>

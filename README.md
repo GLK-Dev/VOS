@@ -39,8 +39,8 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes, [SPEC.md](SPEC.md) for the t
 
 - Top-1: `100.0%` (`3/3`)
 - Top-3: `100.0%` (`19/19`)
-- Top-5: `95.6%` (`43/45`)
-- Cross-Project Recall: `100.0%` (`6/6`)
+- Top-5: `97.8%` (`44/45`)
+- Cross-Project Recall: `83.3%` (`5/6`)
 
 ### Current Focus
 
