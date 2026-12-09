@@ -1,6 +1,6 @@
 {
   "name": "@glk-dev/vos-mcp",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "description": "Zero-dependency npx MCP launcher for VOS (stdio & Streamable HTTP Project Memory OS)",
   "license": "SEE LICENSE IN LICENSE.md",
   "author": "Vitaly Golik (GLK-Dev)",

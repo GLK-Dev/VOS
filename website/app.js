@@ -15,7 +15,7 @@
 <!-- VOS_CACHE_BOUNDARY -->
 
 ## Volatile Workspace Pulse & Symbol Slice [218t]
-Git: branch \`main\` (v3.0.0 clean)
+Git: branch \`main\` (v4.0.0 clean)
 // crates/vos-mcp/src/http.rs:28..52 (pub fn serve_http(store: &mut Store, opts: HttpMcpOptions<'_>))`
     },
     repomap: {

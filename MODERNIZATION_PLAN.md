@@ -225,6 +225,16 @@ mandatory daemons, no LLM calls inside the core.
    and `vos sync verify` checks hashes and signatures against `allowed_signers`.
 5. **Opt-in local embeddings upgrade**: Qwen3-Embedding-0.6B or EmbeddingGemma via ONNX, behind
    `--features semantic`. Benchmark-gated: ship only if Phase B shows a gain over FTS5 + RepoMap.
+   **Gate failed, not shipped (2026-12-09):** `bench/experiments/embeddings_gate.py` scored
+   EmbeddingGemma-300m and nomic-embed-text-v1.5 (local, via LM Studio's `/v1/embeddings`, with
+   each model's query/document prefixes) on the frozen gold suite. VOS: MRR 1.000, F1@5 0.624,
+   recall@5 0.967, and 16/16 negatives abstained. Embeddings alone, both models: MRR 0.967,
+   F1@5 0.365, recall@5 1.000. RRF hybrid with VOS: identical to VOS on every metric. The best
+   single cosine threshold rejects 14/16 negatives with 15/15 positives kept, so it is worse than
+   the current abstention. The only gain is recall (the one missing file, `docs/operations.md` in
+   `ledger-compaction`), and it costs precision. The existing feature-hashed
+   `--features semantic` path stays as is. Revisit only with a larger gold suite where VOS MRR
+   is not saturated.
 
 ## 4. Explicitly not doing (and why)
 

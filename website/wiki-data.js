@@ -4,7 +4,7 @@ window.VOS_WIKI = [
     tag: 'QUICK START',
     en: {
       title: '1. Getting Started & Onboarding',
-      summary: 'Install VOS 3.0, register any Git/Rust/Python/TS/C++ repository in one command, and connect MCP clients with zero background daemons.',
+      summary: 'Install VOS 4.0, register any Git/Rust/Python/TS/C++ repository in one command, and connect MCP clients with zero background daemons.',
       sections: [
         {
           heading: 'Install & Initialize',
@@ -20,7 +20,7 @@ window.VOS_WIKI = [
     },
     ru: {
       title: '1. Быстрый старт и онбординг',
-      summary: 'Установите VOS 3.0, проиндексируйте репозиторий одной командой и подключите MCP-клиентов без фоновых демонов.',
+      summary: 'Установите VOS 4.0, проиндексируйте репозиторий одной командой и подключите MCP-клиентов без фоновых демонов.',
       sections: [
         {
           heading: 'Установка и инициализация',
@@ -216,17 +216,17 @@ window.VOS_WIKI = [
   },
   {
     id: 'mcp-reference',
-    tag: '42 MCP TOOLS · STDIO & HTTP',
+    tag: '46 MCP TOOLS · STDIO & HTTP',
     en: {
-      title: '7. Complete 42-Tool MCP, Resources, Prompts & Streamable HTTP',
+      title: '7. Complete 46-Tool MCP, Resources, Prompts & Streamable HTTP',
       summary: 'Run VOS MCP over newline-delimited stdio (`vos mcp`), zero-Rust `npx -y @glk-dev/vos-mcp`, or Streamable HTTP (`vos mcp --http 127.0.0.1:4174 --token <SECRET>`).',
       sections: [
         {
-          heading: 'Exposed MCP Tools (42) & Core Profile (`--profile core`)',
+          heading: 'Exposed MCP Tools (46) & Core Profile (`--profile core`)',
           bullets: [
-            'Context, RepoMap & ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_constellation`, `vos_calibrate`, `vos_discover`',
+            'Context, RepoMap & ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_hud`, `vos_constellation`, `vos_calibrate`, `vos_discover`, `vos_utility`, `vos_skills`',
             'Search, tree-sitter AST & SCIP: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_callers`, `vos_scip_import`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
-            'Safety, Friction & Team Sync: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
+            'Safety, Friction & Team Sync: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_ripple`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
             'Lifecycle & Analytics: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`',
             'MCP Resources & Prompts: `resources/list`, `resources/read` (`vos://projects`, `vos://project/<name>/repomap`) and `prompts/list`, `prompts/get` (`resume-project`, `safe-refactor`).'
           ],
@@ -235,15 +235,15 @@ window.VOS_WIKI = [
       ]
     },
     ru: {
-      title: '7. Справочник 42 MCP-инструментов, Resources, Prompts и Streamable HTTP',
+      title: '7. Справочник 46 MCP-инструментов, Resources, Prompts и Streamable HTTP',
       summary: 'Запускайте VOS MCP по stdio (`vos mcp`), через `npx -y @glk-dev/vos-mcp` или по Streamable HTTP (`vos mcp --http 127.0.0.1:4174 --token <SECRET>`).',
       sections: [
         {
-          heading: 'Все 42 инструмента MCP и компактный профиль (`--profile core`)',
+          heading: 'Все 46 инструментов MCP и компактный профиль (`--profile core`)',
           bullets: [
-            'Контекст, RepoMap и ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_constellation`, `vos_calibrate`, `vos_discover`',
+            'Контекст, RepoMap и ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_hud`, `vos_constellation`, `vos_calibrate`, `vos_discover`, `vos_utility`, `vos_skills`',
             'Поиск, tree-sitter AST и SCIP: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_callers`, `vos_scip_import`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
-            'Безопасность, Friction и Git-синхронизация: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
+            'Безопасность, Friction и Git-синхронизация: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_ripple`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
             'Жизненный цикл и аудит: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`',
             'MCP Resources и Prompts: `resources/list`, `resources/read` (`vos://projects`, `vos://project/<name>/repomap`) и `prompts/list`, `prompts/get`.'
           ],
@@ -299,10 +299,82 @@ window.VOS_WIKI = [
     }
   },
   {
+    id: 'v4-everywhere',
+    tag: 'V4.0 EVERYWHERE',
+    en: {
+      title: '9. VOS 4.0 Everywhere: Stateless MCP, Agent Packs, IDE & Serverless Team Sync',
+      summary: 'VOS 4.0 speaks MCP 2026-07-28, proves its ranking on a frozen gold suite, abstains instead of guessing, ships as agent packs, a Claude Code plugin and a VS Code extension, and merges team memory through Git with signed provenance.',
+      sections: [
+        {
+          heading: 'Stateless MCP, MCP App HUD & Abstention',
+          bullets: [
+            'Stateless MCP 2026-07-28 over stdio and Streamable HTTP, with a fallback to the legacy `initialize` handshake for older clients.',
+            '`vos_hud` links to the `ui://vos/constellation` MCP App: hosts that support MCP Apps render portfolio, token ROI and friction inline; other hosts get the same data as JSON.',
+            'When nothing relevant is found, search and pack return `no_relevant_memory` instead of padding the context with weak matches.'
+          ],
+          code: 'vos mcp\nvos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"'
+        },
+        {
+          heading: 'Proof Harness & Frozen Gold Suite',
+          body: '`vos benchmark gold` scores retrieval against `bench/gold/suite.yaml` (MRR, F1@5, recall@5, negative abstention), and CI fails if a change regresses it. A local embeddings experiment was measured against the same suite and not shipped, because it did not improve the results (see Results).',
+          code: 'vos benchmark gold --suite bench/gold/suite.yaml --json'
+        },
+        {
+          heading: 'Agent Packs, Claude Code Plugin & VS Code',
+          bullets: [
+            '`vos init <path> --agent claude,cursor,copilot,codex` writes the MCP config and agent instructions for each client.',
+            '`vos plugin export --out ./vos-plugin` builds a distributable Claude Code plugin (MCP server, `vos hook` hooks and skills).',
+            '`vos ide status <path> --json --compact` feeds the thin VS Code extension in `editors/vscode`: session, tokens saved and friction in the status bar, and `vos why` on hover.'
+          ],
+          code: 'vos init . --agent claude,cursor,copilot,codex\nvos plugin export --out ./vos-plugin --project my-app\nvos ide status . --json --compact'
+        },
+        {
+          heading: 'Serverless Team Sync with Signed Provenance',
+          body: '`vos sync setup` registers a Git merge driver for `.vos/memory.jsonl`. Concurrent edits merge deterministically (newest `updated_at` wins, archived records act as tombstones), so the result does not depend on merge order. Every record carries `prov: {signer, content_hash, sig?}`; `--sign` signs with `ssh-keygen -Y sign`, and `vos sync verify` checks hashes and signatures against an `allowed_signers` file.',
+          code: 'vos sync setup my-app\nvos sync export my-app --sign\nvos sync verify my-app --allowed-signers .vos/allowed_signers'
+        }
+      ]
+    },
+    ru: {
+      title: '9. VOS 4.0 Everywhere: stateless MCP, агенты, IDE и командная синхронизация без сервера',
+      summary: 'VOS 4.0 поддерживает MCP 2026-07-28, доказывает качество ранжирования на замороженном gold-наборе, честно отказывается вместо угадывания, поставляется как набор агентов, плагин Claude Code и расширение VS Code, а память команды сливается через Git с подписью авторства.',
+      sections: [
+        {
+          heading: 'Stateless MCP, HUD как MCP App и честный отказ',
+          bullets: [
+            'Stateless MCP 2026-07-28 по stdio и Streamable HTTP с поддержкой старого handshake `initialize` для прежних клиентов.',
+            '`vos_hud` ссылается на MCP App `ui://vos/constellation`: хосты с поддержкой MCP Apps показывают портфель, ROI токенов и friction прямо в чате, остальные получают те же данные в JSON.',
+            'Если ничего релевантного нет, поиск и pack возвращают `no_relevant_memory`, а не забивают контекст слабыми совпадениями.'
+          ],
+          code: 'vos mcp\nvos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"'
+        },
+        {
+          heading: 'Доказательный бенчмарк и замороженный gold-набор',
+          body: '`vos benchmark gold` оценивает поиск по `bench/gold/suite.yaml` (MRR, F1@5, recall@5, отказ на негативных запросах), и CI падает при регрессии. Эксперимент с локальными эмбеддингами проверен на том же наборе и не включён, потому что не улучшил результат (см. Results).',
+          code: 'vos benchmark gold --suite bench/gold/suite.yaml --json'
+        },
+        {
+          heading: 'Агенты, плагин Claude Code и VS Code',
+          bullets: [
+            '`vos init <path> --agent claude,cursor,copilot,codex` создаёт MCP-конфиг и инструкции для каждого клиента.',
+            '`vos plugin export --out ./vos-plugin` собирает плагин Claude Code (MCP-сервер, хуки `vos hook` и скиллы).',
+            '`vos ide status <path> --json --compact` питает тонкое расширение VS Code в `editors/vscode`: сессия, сэкономленные токены и friction в строке состояния, `vos why` при наведении.'
+          ],
+          code: 'vos init . --agent claude,cursor,copilot,codex\nvos plugin export --out ./vos-plugin --project my-app\nvos ide status . --json --compact'
+        },
+        {
+          heading: 'Командная синхронизация без сервера с подписью',
+          body: '`vos sync setup` регистрирует Git merge driver для `.vos/memory.jsonl`. Параллельные правки сливаются детерминированно (побеждает новейший `updated_at`, архивные записи работают как надгробия), поэтому результат не зависит от порядка слияния. Каждая запись несёт `prov: {signer, content_hash, sig?}`; `--sign` подписывает через `ssh-keygen -Y sign`, а `vos sync verify` проверяет хеши и подписи по файлу `allowed_signers`.',
+          code: 'vos sync setup my-app\nvos sync export my-app --sign\nvos sync verify my-app --allowed-signers .vos/allowed_signers'
+        }
+      ]
+    }
+  },
+  {
     id: 'architecture',
     tag: 'ARCHITECTURE & GUIL-1.0',
     en: {
-      title: '9. Crate Boundaries, Storage & GUIL-1.0',
+      title: '10. Crate Boundaries, Storage & GUIL-1.0',
       summary: 'Strict separation between pure models, SQLite/FTS5 storage, filesystem indexer, MCP server, and CLI interface — verified by `vos guard`.',
       sections: [
         {
@@ -311,7 +383,7 @@ window.VOS_WIKI = [
             '`crates/vos-core`: shared domain models, compact JSON projections, path/hash utilities (0 store/indexer deps).',
             '`crates/vos-store`: SQLite migrations `0001..0010`, FTS5 (`objects_fts`, `chunks_fts`, `symbols_fts`, `facts_fts`), compiler, guard, calibration, HUD.',
             '`crates/vos-indexer`: idempotent walker, multi-language relation/symbol extractors, `vos init`, foreground `vos watch`.',
-            '`crates/vos-mcp`: stateless stdio & Streamable HTTP JSON-RPC 2.0 MCP server (42 tools, Resources, Prompts, `--profile core`).',
+            '`crates/vos-mcp`: stateless stdio & Streamable HTTP JSON-RPC 2.0 MCP server (46 tools, Resources, Prompts, MCP App HUD, `--profile core`).',
             '`apps/vos-cli`: thin CLI + single-binary `vos ui` server.'
           ],
           code: 'cargo clippy --workspace --all-targets -- -D warnings\ncargo test --workspace\nvos guard vos --strict'
@@ -323,7 +395,7 @@ window.VOS_WIKI = [
       ]
     },
     ru: {
-      title: '9. Архитектура крейтов и лицензия GUIL-1.0',
+      title: '10. Архитектура крейтов и лицензия GUIL-1.0',
       summary: 'Строгое разделение слоёв между моделями, SQLite/FTS5-хранилищем, индексатором, MCP и CLI — проверяется командой `vos guard`.',
       sections: [
         {

@@ -1,6 +1,6 @@
 # `@glk-dev/vos-mcp`
 
-Zero-dependency `npx` MCP wrapper for **VOS — Local-First Project Memory OS (`v3.0.0`)**.
+Zero-dependency `npx` MCP wrapper for **VOS — Local-First Project Memory OS (`v4.0.0`)**.
 
 ## Quick Start
 

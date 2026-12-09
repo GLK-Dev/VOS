@@ -4,6 +4,10 @@ All notable changes to **VOS (Velocity Orientation System)** are documented in t
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-09
+
+VOS 4.0 "Everywhere" collects phases A to E of [MODERNIZATION_PLAN.md](MODERNIZATION_PLAN.md): stateless MCP 2026-07-28, the gold-suite proof harness, precision memory with abstention, structural incremental indexing, and agent, IDE and serverless team-sync integrations. The MCP server now exposes 46 tools.
+
 Phase A (`v3.1`) MCP 2026-07-28 dual-generation protocol support:
 
 - **Stateless MCP 2026-07-28 (`crates/vos-mcp/src/protocol.rs`):** Per-request negotiation from `params._meta` (`io.modelcontextprotocol/protocolVersion`), mandatory `server/discover`, `resultType: "complete"` plus `_meta` server identity on every stateless result, and `ttlMs`/`cacheScope` cache hints on `server/discover`, `tools/list`, `prompts/list`, `resources/list`, `resources/read`, and `resources/templates/list`.
@@ -97,6 +101,7 @@ Phase E (`v4.0`) agent integration packs:
   - **Export and import.** `vos sync export` now merges into the existing file and keeps records that exist only in the file; before, it overwrote them. `vos sync import` now upserts newer records; before, it only inserted. Both report changed and updated counts. Drift re-anchoring no longer revives archived facts.
   - **Git integration.** `vos sync setup <project>` adds `.vos/memory.jsonl merge=vos` to `.gitattributes` and registers the local merge driver. The hidden `vos sync merge-driver %O %A %B` resolves concurrent edits without conflict markers and refuses files that already contain conflict markers. This was verified end to end with two clones of one bare repository.
   - **Signed provenance.** Every line carries `prov {signer, content_hash, sig?}`, with SHA-256 over the canonical record. `--sign`, `--sign-key <path>` and `--signer` sign changed records with `ssh-keygen -Y sign -n vos`, and unchanged records keep their previous provenance. `vos sync verify [--allowed-signers FILE]` reports verified, unsigned and invalid records and exits non-zero on tampering.
+- **Local embeddings gate (E.5), negative result, not shipped:** `bench/experiments/embeddings_gate.py` compares VOS with EmbeddingGemma-300m and nomic-embed-text-v1.5, run locally through an OpenAI-compatible `/v1/embeddings` endpoint, on the frozen gold suite. VOS scores MRR 1.000 / F1@5 0.624 / recall@5 0.967 and abstains on 16/16 negatives. Embeddings alone score MRR 0.967 / F1@5 0.365 / recall@5 1.000 with both models. An RRF hybrid with VOS is identical to VOS. The best cosine threshold rejects only 14/16 negatives. No embedding model or ONNX runtime was added.
 
 Phase C (`v3.3`) memory taxonomy:
 

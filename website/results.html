@@ -16,7 +16,7 @@
     <a class="brand" href="index.html">
       <img src="assets/vos-logo.jpg" alt="VOS Logo"/>
       <span>VOS</span>
-      <span class="badge-ver">v3.0.0</span>
+      <span class="badge-ver">v4.0.0</span>
     </a>
     <nav class="nav">
       <a href="index.html" data-en="Home" data-ru="Главная">Home</a>
@@ -64,7 +64,7 @@
           </thead>
           <tbody>
             <tr>
-              <td class="vos-col">VOS 3.0</td>
+              <td class="vos-col">VOS 4.0</td>
               <td class="vos-col"><strong>1.000</strong></td>
               <td class="vos-col"><strong>0.624</strong></td>
               <td class="vos-col">0.967</td>
@@ -163,14 +163,45 @@ vos benchmark paired --on bench/out/on.jsonl --off bench/out/off.jsonl
 vos benchmark retrieval contextbench.jsonl --kind contextbench --project myrepo</code></pre>
     </div>
   </section>
+  <section id="embeddings">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="5. Local embeddings gate (not shipped)" data-ru="5. Гейт локальных эмбеддингов (не включено)">5. Local embeddings gate (not shipped)</h2>
+        <p data-en="Before adding an embedding model to VOS we measured whether it helps on the frozen gold suite. It did not, so it was not shipped." data-ru="Прежде чем добавлять в VOS модель эмбеддингов, мы проверили, помогает ли она на замороженном gold-наборе. Не помогает, поэтому не включена.">Before adding an embedding model to VOS we measured whether it helps on the frozen gold suite. It did not, so it was not shipped.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-en="Retriever" data-ru="Ретривер">Retriever</th>
+              <th>MRR</th>
+              <th>F1@5</th>
+              <th>Recall@5</th>
+              <th data-en="Negatives rejected" data-ru="Отклонено негативов">Negatives rejected</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="vos-col">VOS 4.0</td><td class="vos-col"><strong>1.000</strong></td><td class="vos-col"><strong>0.624</strong></td><td class="vos-col">0.967</td><td class="vos-col"><strong>16 / 16</strong></td></tr>
+            <tr><td data-en="Embeddings only (EmbeddingGemma-300m, nomic-embed-text-v1.5)" data-ru="Только эмбеддинги (EmbeddingGemma-300m, nomic-embed-text-v1.5)">Embeddings only (EmbeddingGemma-300m, nomic-embed-text-v1.5)</td><td>0.967</td><td>0.365</td><td><strong>1.000</strong></td><td data-en="14 / 16 at the best cosine threshold" data-ru="14 / 16 при лучшем пороге косинуса">14 / 16 at the best cosine threshold</td></tr>
+            <tr><td data-en="RRF hybrid (VOS + embeddings)" data-ru="RRF-гибрид (VOS + эмбеддинги)">RRF hybrid (VOS + embeddings)</td><td>1.000</td><td>0.624</td><td>0.967</td><td>&mdash;</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong data-en="Negative result:" data-ru="Отрицательный результат:">Negative result:</strong>
+        <span data-en="both models scored the same. The hybrid is identical to VOS alone, and embeddings alone lose precision. The suite is small (15 queries), so we will revisit this only with a larger gold suite." data-ru="обе модели показали одинаковый результат. Гибрид совпадает с VOS без эмбеддингов, а одни эмбеддинги теряют точность. Набор маленький (15 запросов), поэтому вернёмся к вопросу только с бо́льшим gold-набором.">both models scored the same. The hybrid is identical to VOS alone, and embeddings alone lose precision. The suite is small (15 queries), so we will revisit this only with a larger gold suite.</span>
+      </p>
+      <pre><code>vos benchmark gold --suite bench/gold/suite.yaml --json &gt; gold.json
+python bench/experiments/embeddings_gate.py . gold.json &lt;model&gt;</code></pre>
+    </div>
+  </section>
 </main>
 
 <footer>
   <div class="container footer-inner">
-    <div><strong>VOS v3.0.0</strong> · Velocity Orientation System</div>
+    <div><strong>VOS v4.0.0</strong> · Velocity Orientation System</div>
     <div style="display:flex;gap:16px;flex-wrap:wrap">
       <a href="index.html">Home</a>
-      <a href="wiki.html">Wiki 3.0</a>
+      <a href="wiki.html">Wiki 4.0</a>
       <a href="https://github.com/GLK-Dev/VOS/tree/main/bench" target="_blank" rel="noopener">bench/</a>
       <a href="https://github.com/GLK-Dev/VOS/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
     </div>

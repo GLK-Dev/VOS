@@ -121,9 +121,15 @@ Turn VOS from passive memory into an active engineering safety shield executed l
 
 ---
 
-## v3.1 – v4.0 — Next Wave (`Proposed`)
+## v3.1 – v4.0 — Everywhere Wave (`Released in v4.0.0`)
 
-Research-backed plan (MCP 2026-07-28 stateless migration, paired outcome benchmarks, verification-gated memory, Merkle incremental indexing, MCP Apps and agent integrations): see [MODERNIZATION_PLAN.md](MODERNIZATION_PLAN.md).
+Full research and per-item notes: [MODERNIZATION_PLAN.md](MODERNIZATION_PLAN.md).
+
+- **Phase A (Protocol 2026):** stateless MCP 2026-07-28 over stdio and Streamable HTTP, with a fallback to the legacy `initialize` handshake.
+- **Phase B (Proof):** `vos-bench` proof harness and the frozen gold suite (`bench/gold/suite.yaml`) as a CI gate.
+- **Phase C (Precision Memory):** verification-gated facts (`proposed` status + evidence), memory lint, `no_relevant_memory` abstention, memory classes and task routing.
+- **Phase D (Structural Speed):** Merkle-style incremental index tree, `vos index --watch`, `vos ripple`, pack outcome logging and path-based search ids with `content_hash`/`ttl_ms`.
+- **Phase E (Everywhere):** Constellation HUD as an MCP App (`vos_hud`), `vos init --agent`, `vos plugin export` + `vos hook`, `vos ide status` + VS Code extension, and serverless team sync (merge driver, CRDT-style merge, signed provenance, `vos sync verify`). Local embeddings were measured against the gold suite and not shipped.
 
 ## Deferred / Gate-Protected Features
 

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://glk-dev.github.io/VOS/"><img src="https://img.shields.io/badge/Website-glk--dev.github.io%2FVOS-38bdf8?style=for-the-badge" alt="VOS Website"/></a>
   <a href="https://glk-dev.github.io/VOS/wiki.html"><img src="https://img.shields.io/badge/Docs-Interactive_Wiki-34d399?style=for-the-badge" alt="VOS Interactive Wiki"/></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v3.0.0-f59e0b?style=for-the-badge" alt="VOS v3.0.0"/></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v4.0.0-f59e0b?style=for-the-badge" alt="VOS v4.0.0"/></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-GUIL--1.0-8b9bb4?style=for-the-badge" alt="GUIL-1.0"/></a>
 </p>
 <p align="center">
@@ -18,15 +18,15 @@
 
 VOS is a local-first **Project Memory System** built on SQLite + FTS5 + deterministic heuristics to help you recover project context, track evolution, detect drift, and decide what to do next.
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes, [SPEC.md](SPEC.md) for the technical specification, [ROADMAP.md](ROADMAP.md) for the v1.2–v3.0 innovation roadmap, [AGENTS.md](AGENTS.md) for engineering rules, and the workspace crates ([models.rs](crates/vos-core/src/models.rs), [lib.rs](crates/vos-store/src/lib.rs), [indexer](crates/vos-indexer/src/lib.rs), [vos-mcp](crates/vos-mcp/src/lib.rs), [main.rs](apps/vos-cli/src/main.rs)) for implementation details.
+See [CHANGELOG.md](CHANGELOG.md) for release notes, [SPEC.md](SPEC.md) for the technical specification, [ROADMAP.md](ROADMAP.md) for the v1.2–v4.0 innovation roadmap, [AGENTS.md](AGENTS.md) for engineering rules, and the workspace crates ([models.rs](crates/vos-core/src/models.rs), [lib.rs](crates/vos-store/src/lib.rs), [indexer](crates/vos-indexer/src/lib.rs), [vos-mcp](crates/vos-mcp/src/lib.rs), [main.rs](apps/vos-cli/src/main.rs)) for implementation details.
 
 ## Project Status
 
 **Website & Interactive Wiki:** https://glk-dev.github.io/VOS/ ([Wiki](https://glk-dev.github.io/VOS/wiki.html))
 
-**Version:** VOS 3.0.0 (main)
+**Version:** VOS 4.0.0 (main)
 
-**Status:** Production Release (`v3.0.0` — KV-Cache Prefix-Stable Context Compiler, Personalized PageRank RepoMap, `tree-sitter` AST/cAST/Call-Graph & SCIP Import, Friction Memory & `.vos/memory.jsonl` Team Sync, 42 MCP Tools over stdio & Streamable HTTP, and Constellation HUD 2.0)
+**Status:** Production Release (`v4.0.0` — Stateless MCP 2026-07-28, 46 MCP Tools over stdio & Streamable HTTP, Constellation HUD as an MCP App, frozen gold-suite proof harness with `no_relevant_memory` abstention, `vos init --agent` packs for Claude/Cursor/Copilot/Codex, Claude Code plugin export, VS Code extension, and serverless Team Sync with a Git merge driver and signed provenance; builds on v3.0 KV-cache context packs, PageRank RepoMap and `tree-sitter`/SCIP call graphs)
 
 ### Validation Summary
 
