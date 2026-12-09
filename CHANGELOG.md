@@ -43,6 +43,12 @@ Phase C (`v3.3`) verification gate:
 - **Agent facts start unverified:** `vos_fact add` stores a `proposed` fact unless `evidence` is given. A proposed fact needs `vos_fact verify` with `evidence` (for example `test:cargo test router` or `commit:abc123`). `vos fact add` from the CLI still records an active fact with evidence `user`. `--proposed` opts out of that, and `vos fact verify <id> --evidence <kind:detail>` defaults to `user`.
 - **Only verified facts enter context packs:** packs leave out proposed and stale facts. They report the count in `ContextPack.unverified_facts` and in a markdown line. Recall leaves out proposed facts and keeps stale ones, which are flagged. When an anchor hash changes, proposed facts go stale as well.
 
+Phase C (`v3.3`) pollution guards:
+
+- **Memory lint on write (`vos_core::memory_lint`):** facts, rules, frictions and handoffs are checked before they are stored. Instruction-override phrases, chat transcripts (`User:` / `Assistant:` lines), shell and build output, ANSI escape codes, fenced blocks, panic and stack traces, and oversized text are rejected. The error names the reason, for example `(transcript)` or `(shell_noise)`. Limits: 600 characters and 6 lines for facts, rules and frictions; 2000 characters and 24 lines for handoffs.
+- **Explicit rules:** directive text ("always…", "never…", "do not…", "from now on…") is rejected as a fact and accepted as a rule. Migration `0012_fact_kind` adds `facts.kind` (`fact` | `rule`); `vos fact add --rule` and MCP `vos_fact` with `rule: true` record one. Packs show rules as `[Rule]` with the "Verified Rule" label. Sync export and import carry the kind.
+- **Scope tracking:** `ProjectFact::scope()` reports symbol, file, project or global scope, and `vos fact list` prints status, kind and scope. A fact without a file target is anchored automatically to the first indexed path its text mentions. An agent proposal with no project is rejected, because a global statement overgeneralizes.
+
 Phase C (`v3.3`) abstention:
 
 - **Explicit `no_relevant_memory`:** `vos_recall` / `vos recall` and `vos_pack` / `vos pack` now say so when nothing indexed is relevant, instead of returning the least-bad hits. Relevance is decided on query-term coverage: the share of the query's content words (3+ characters, not stopwords; words of 7+ characters also match by stem) found in a hit's title, path, text, tags or symbols. Below `MIN_RELEVANT_TERM_COVERAGE = 0.6` VOS abstains.

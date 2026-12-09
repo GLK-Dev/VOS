@@ -2,6 +2,7 @@
 
 pub mod compact;
 pub mod error;
+pub mod memory_lint;
 pub mod models;
 pub mod util;
 
@@ -12,7 +13,7 @@ pub use models::{
     CategoryBenchmarkStats, ChangedSinceReport, CoChangePartner, CommitTouch, ConceptExplanation,
     ConstellationNode, ConstellationPortfolio, ContextPack, ContinueSuggestion, CoverageTier,
     DifficultyStats, DocQualityEntry, DocQualityReport, DocQualityTier, DoctorReport,
-    DocumentationHealth, DriftFinding, EventRecord, EventType, FactStatus, FileSlice, GitContext,
+    DocumentationHealth, DriftFinding, EventRecord, EventType, FactKind, FactScope, FactStatus, FileSlice, GitContext,
     GraphDirection, GraphEdge, GraphHub, GraphTreeNode, GuardReport, GuardViolation, HubImportance,
     ObjectDetails, ObjectImpact, ObjectKind, ObjectRecord, ObjectWhy, PackedItem, PreflightReport,
     Project, ProjectActivity, ProjectContext, ProjectContinue, ProjectCoverage, ProjectDrift,

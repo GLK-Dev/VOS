@@ -93,6 +93,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0011_fact_verification",
         include_str!("../../../migrations/0011_fact_verification.sql"),
     ),
+    (
+        "0012_fact_kind",
+        include_str!("../../../migrations/0012_fact_kind.sql"),
+    ),
 ];
 
 /// Errors returned by the SQLite store layer.

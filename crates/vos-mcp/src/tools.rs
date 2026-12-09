@@ -396,13 +396,14 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_fact",
-            "description": "Add, list, verify, or archive hash-anchored project facts. Facts added by agents start as 'proposed' and enter context packs only after verify with evidence (test passed, commit landed, user confirmed); verified facts turn 'stale' when bound files change.",
+            "description": "Add, list, verify, or archive hash-anchored project facts. Facts added by agents start as 'proposed' and enter context packs only after verify with evidence (test passed, commit landed, user confirmed); verified facts turn 'stale' when bound files change. Text is linted on write: transcripts, shell output, and injection phrases are rejected; directives ('always…', 'never…') require rule=true. Agent proposals need a project or file anchor.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "action": { "type": "string", "enum": ["add", "list", "verify", "archive"], "description": "Operation mode." },
                     "project": { "type": "string", "description": "Project name." },
                     "text": { "type": "string", "description": "Fact statement (required for action=add)." },
+                    "rule": { "type": "boolean", "description": "Record an explicit rule that may be phrased as a directive (action=add)." },
                     "file": { "type": "string", "description": "Optional file path to anchor with SHA-256 content_hash." },
                     "symbol": { "type": "string", "description": "Optional symbol anchor." },
                     "author": { "type": "string", "description": "Author/agent identifier." },
@@ -1336,7 +1337,8 @@ fn handle_fact_tool(store: &mut Store, args: &Value) -> Result<Value, McpError> 
             let symbol = opt_str(args, "symbol")?;
             let author = opt_str(args, "author")?;
             let evidence = opt_str(args, "evidence")?;
-            let fact = store.propose_fact(project, text, file, symbol, author)?;
+            let propose = if opt_bool(args, "rule")?.unwrap_or(false) { Store::propose_rule } else { Store::propose_fact };
+            let fact = propose(store, project, text, file, symbol, author)?;
             match evidence {
                 Some(ev) => Ok(serde_json::to_value(store.verify_fact(&fact.id, ev)?)?),
                 None => Ok(serde_json::to_value(fact)?),

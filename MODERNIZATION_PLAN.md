@@ -123,6 +123,16 @@ mandatory daemons, no LLM calls inside the core.
    - Lint on write: reject instruction-like text ("always…", "ignore…") unless it is explicitly
      a rule.
    - Track scope (file, module, repo) to prevent overgeneralization.
+
+   **Done (2026-12-09):** `vos_core::memory_lint` checks every fact, rule, friction and handoff
+   on write. It always rejects instruction-override phrases (injection), chat transcripts,
+   shell/build output, ANSI codes, fenced blocks, panic and stack traces, and oversized text.
+   Directives ("always…", "never…", "do not…") are rejected for facts and accepted for rules.
+   Rules are a new fact kind (migration `0012_fact_kind`; CLI `vos fact add --rule`, MCP
+   `rule: true`) and render as `[Rule]` under "Verified Rule" in packs. Scope (symbol, file,
+   project, global) is computed from the anchor. A statement that names an indexed path is
+   anchored to that file automatically. Agent proposals with no project are rejected as global
+   overgeneralizations. `vos fact list` shows status, kind and scope.
 3. **Abstention**: `vos_recall` and `vos_pack` return an explicit `no_relevant_memory` when the
    score falls below a threshold calibrated on natural no-gold samples (see F5).
    **Done (2026-12-09):** The decision uses query-term coverage, not score, because scores

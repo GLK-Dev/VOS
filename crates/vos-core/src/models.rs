@@ -1233,10 +1233,74 @@ impl fmt::Display for FactStatus {
     }
 }
 
+/// What a stored memory statement is: a description of the code, or an explicit rule for agents.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FactKind {
+    /// Descriptive statement about the code. Imperative directives are rejected on write.
+    #[default]
+    Fact,
+    /// Explicitly recorded directive ("never call unwrap in the store").
+    Rule,
+}
+
+impl FactKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Fact => "fact",
+            Self::Rule => "rule",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Self {
+        match value {
+            "rule" => Self::Rule,
+            _ => Self::Fact,
+        }
+    }
+}
+
+impl fmt::Display for FactKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// How far a fact reaches, derived from its anchor. Narrow scopes keep agents from
+/// overgeneralizing a statement that only holds for one symbol or file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FactScope {
+    Symbol,
+    File,
+    Project,
+    Global,
+}
+
+impl FactScope {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Symbol => "symbol",
+            Self::File => "file",
+            Self::Project => "project",
+            Self::Global => "global",
+        }
+    }
+}
+
+impl fmt::Display for FactScope {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Hash-anchored verified project fact stored in SQLite (`facts`).
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct ProjectFact {
     pub id: String,
+    /// `fact` (descriptive) or `rule` (explicit directive). Older exports default to `fact`.
+    #[serde(default)]
+    pub kind: FactKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1256,6 +1320,18 @@ pub struct ProjectFact {
     /// What verified the fact (e.g. `test:cargo test -p x`, `commit:abc123`, `user`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<String>,
+}
+
+impl ProjectFact {
+    /// The narrowest anchor the fact carries: symbol, file, project, or nothing (global).
+    pub fn scope(&self) -> FactScope {
+        match (&self.path, &self.symbol, &self.project_name) {
+            (Some(_), Some(_), _) => FactScope::Symbol,
+            (Some(_), None, _) => FactScope::File,
+            (None, _, Some(_)) => FactScope::Project,
+            (None, _, None) => FactScope::Global,
+        }
+    }
 }
 
 /// Active multi-agent lease claiming work ownership on a project directory/area (`vos claim`).

@@ -893,6 +893,9 @@ enum FactCommands {
         /// Record as proposed: kept out of context packs until `vos fact verify`.
         #[arg(long)]
         proposed: bool,
+        /// Record an explicit rule; rules may be phrased as directives ("never ...").
+        #[arg(long)]
+        rule: bool,
     },
     /// List stale, proposed, and active project facts.
     List {
@@ -4524,8 +4527,14 @@ fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()
             symbol,
             author,
             proposed,
+            rule,
         } => {
-            let add = if proposed { Store::propose_fact } else { Store::add_fact };
+            let add = match (proposed, rule) {
+                (true, true) => Store::propose_rule,
+                (true, false) => Store::propose_fact,
+                (false, true) => Store::add_rule,
+                (false, false) => Store::add_fact,
+            };
             let fact = add(
                 store,
                 project.as_deref(),
@@ -4538,7 +4547,8 @@ fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()
                 return print_json(&fact);
             }
             println!(
-                "Fact saved: {} ({}{})",
+                "{} saved: {} ({}{})",
+                if fact.kind == vos_core::FactKind::Rule { "Rule" } else { "Fact" },
                 fact.id,
                 fact.status,
                 fact.path
@@ -4561,11 +4571,13 @@ fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()
             } else {
                 for f in facts {
                     println!(
-                        "- [{} | {}] {} ({})",
+                        "- [{} | {} | {} | {}] {} ({})",
                         f.status,
+                        f.kind,
+                        f.scope(),
                         f.id,
                         f.fact_text,
-                        f.path.as_deref().unwrap_or("project-wide")
+                        f.path.as_deref().unwrap_or("no file anchor")
                     );
                 }
             }

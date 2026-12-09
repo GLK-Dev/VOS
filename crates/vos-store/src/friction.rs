@@ -1,6 +1,7 @@
 //! Hash-anchored friction / negative belief memory (`vos friction`, `v2.2`).
 
 use rusqlite::{OptionalExtension, params};
+use vos_core::memory_lint::{LintPolicy, lint_memory_text};
 use vos_core::util::{new_id, now_unix};
 use vos_core::{FactStatus, ProjectFriction};
 
@@ -39,6 +40,9 @@ impl Store {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string);
+        for field in [Some(symptom), Some(avoid), clean_resolution.as_deref()].into_iter().flatten() {
+            lint_memory_text(field, LintPolicy::FRICTION).map_err(|v| StoreError::InvalidInput(v.to_string()))?;
+        }
         let clean_symbol = input
             .symbol
             .map(str::trim)

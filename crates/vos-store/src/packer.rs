@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use vos_core::compact::compact_path;
-use vos_core::{ContextPack, FactStatus, GraphDirection, PackedItem};
+use vos_core::{ContextPack, FactKind, FactStatus, GraphDirection, PackedItem};
 
 use crate::{SearchFilters, Store, StoreError, is_relevant_coverage};
 
@@ -206,9 +206,12 @@ impl Store {
             );
             let relevance = term_overlap_score(&hay, &goal_terms);
             let val = 64.0 + relevance * 36.0;
+            let (label, title) = match fact.kind {
+                FactKind::Rule => ("Rule", "Verified Rule"),
+                FactKind::Fact => ("Active", "Verified Fact"),
+            };
             let body = format!(
-                "[{:?}]{} {}",
-                fact.status,
+                "[{label}]{} {}",
                 path.as_deref()
                     .map(|p| format!(" ({p})"))
                     .unwrap_or_default(),
@@ -221,7 +224,7 @@ impl Store {
                 "fact",
                 path,
                 fact.symbol,
-                "Verified Fact",
+                title,
                 &body,
                 val,
             );
