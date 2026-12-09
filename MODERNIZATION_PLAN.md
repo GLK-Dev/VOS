@@ -191,6 +191,9 @@ mandatory daemons, no LLM calls inside the core.
 
 1. **MCP Apps extension**: serve the Constellation HUD as an MCP App, so the graph, session ROI
    and friction render inline in Claude, VS Code and other hosts.
+   **Done (2026-12-09):** `vos_hud` links to `ui://vos/constellation` (`text/html;profile=mcp-app`);
+   the HUD renders portfolio, token ROI and friction inline and falls back to JSON text in other
+   hosts. The symbol graph view is left for the E.3 VS Code extension.
 2. **Integration packs**: a Claude Code plugin (hooks, `SessionStart` → `vos_continue`), a skills
    pack, a Cursor/Copilot rules generator, and Codex CLI config. `vos init --agent <name>` writes
    all of them.

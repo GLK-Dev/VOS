@@ -167,7 +167,9 @@ pub fn server_capabilities() -> Value {
         "tools": { "listChanged": false },
         "resources": { "subscribe": false, "listChanged": false },
         "prompts": { "listChanged": false },
-        "extensions": {}
+        "extensions": {
+            crate::apps::UI_EXTENSION: crate::apps::ui_extension_capability()
+        }
     })
 }
 

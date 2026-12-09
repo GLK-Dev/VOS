@@ -563,6 +563,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        crate::apps::hud_tool_definition(),
         json!({
             "name": "vos_roi",
             "description": "Aggregate observed token savings vs full corpus size and execution latency across VOS calls.",
@@ -989,6 +990,11 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
         "vos_roi" => {
             let project = opt_str(&args_obj, "project")?;
             Ok(serde_json::to_value(store.roi_report(project)?)?)
+        }
+        "vos_hud" => {
+            let project = opt_str(&args_obj, "project")?;
+            let limit = opt_usize(&args_obj, "limit")?.unwrap_or(crate::apps::DEFAULT_FRICTION_LIMIT);
+            crate::apps::hud_payload(store, project, limit)
         }
         "vos_discover" => {
             let q = opt_str(&args_obj, "query")?.map(str::to_lowercase);

@@ -33,6 +33,7 @@ vos_preflight
 vos_pack
 vos_calibrate
 vos_constellation
+vos_hud
 vos_roi
 vos_discover
 vos_repomap

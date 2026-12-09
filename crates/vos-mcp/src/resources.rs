@@ -13,7 +13,7 @@ pub(crate) fn list_resources(store: &Store) -> Result<Value, McpError> {
         "name": "Portfolio Constellation",
         "description": "Cross-project pulse, dirty Git state, recovery difficulty, and stale facts.",
         "mimeType": "application/json"
-    })];
+    }), crate::apps::hud_resource_entry()];
 
     for summary in store.list_projects()? {
         let name = summary.project.name;
@@ -79,6 +79,9 @@ pub(crate) fn read_resource(store: &Store, params: &Value) -> Result<Value, McpE
         .filter(|s| !s.is_empty())
         .ok_or_else(|| McpError::InvalidParams("missing required parameter 'uri'".to_string()))?;
 
+    if let Some(result) = crate::apps::read_ui_resource(uri) {
+        return Ok(result);
+    }
     if uri == "vos://constellation" {
         let payload = serde_json::to_string(&store.constellation_portfolio()?)?;
         return Ok(json!({

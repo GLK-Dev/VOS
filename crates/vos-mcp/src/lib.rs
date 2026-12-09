@@ -3,6 +3,7 @@
 //! Serves both MCP protocol generations: the handshake era (`initialize`, `2024-11-05` …
 //! `2025-11-25`) and the stateless `2026-07-28` revision negotiated per request via `_meta`.
 
+mod apps;
 pub mod http;
 pub mod protocol;
 mod resources;
@@ -216,10 +217,18 @@ fn handle_tools_call(store: &mut Store, params: &Value) -> Result<Value, RpcErro
 
     match tools::execute_tool(store, name, &arguments) {
         Ok(payload) => match serde_json::to_string(&payload) {
-            Ok(text) => Ok(json!({
-                "content": [{ "type": "text", "text": text }],
-                "isError": false
-            })),
+            Ok(text) => {
+                let mut result = json!({
+                    "content": [{ "type": "text", "text": text }],
+                    "isError": false
+                });
+                // MCP Apps read the typed payload from `structuredContent`; other tools keep
+                // a single text copy to save tokens.
+                if apps::has_ui(name) && payload.is_object() {
+                    result["structuredContent"] = payload;
+                }
+                Ok(result)
+            }
             Err(err) => Err(RpcError::new(-32603, format!("Serialization failure: {err}"))),
         },
         Err(McpError::UnknownTool(tool)) => {
@@ -269,6 +278,63 @@ mod tests {
             .create_project("demo", Some(proj.as_path()), Some("Demo project"))
             .unwrap();
         (tmp, store)
+    }
+
+    #[test]
+    fn hud_is_served_as_an_mcp_app() {
+        let (_tmp, mut store) = setup_store();
+        let call = |store: &mut Store, id: i64, method: &str, params: Value| {
+            handle_request(
+                store,
+                &json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }),
+            )
+            .unwrap()
+        };
+
+        let init = call(&mut store, 1, "initialize", json!({ "protocolVersion": "2025-06-18" }));
+        assert_eq!(
+            init["result"]["capabilities"]["extensions"][apps::UI_EXTENSION]["mimeTypes"][0],
+            apps::MCP_APP_MIME
+        );
+
+        let list = call(&mut store, 2, "tools/list", json!({}));
+        let hud = list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == apps::HUD_TOOL)
+            .cloned()
+            .unwrap();
+        assert_eq!(hud["_meta"]["ui"]["resourceUri"], apps::HUD_URI);
+
+        let resources = call(&mut store, 3, "resources/list", json!({}));
+        assert!(resources["result"]["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["uri"] == apps::HUD_URI && r["mimeType"] == apps::MCP_APP_MIME));
+
+        let read = call(&mut store, 4, "resources/read", json!({ "uri": apps::HUD_URI }));
+        let content = &read["result"]["contents"][0];
+        assert_eq!(content["mimeType"], apps::MCP_APP_MIME);
+        assert!(content["text"].as_str().unwrap().contains("ui/initialize"));
+
+        let result = call(&mut store, 5, "tools/call", json!({ "name": "vos_hud", "arguments": { "project": "demo" } }));
+        assert_eq!(result["result"]["isError"], false);
+        let structured = &result["result"]["structuredContent"];
+        assert_eq!(structured["project"], "demo");
+        assert!(structured["portfolio"]["projects"].as_array().unwrap().iter().any(|p| p["project_name"] == "demo"));
+        assert!(structured["roi"]["by_command"].is_array());
+        assert!(structured["frictions"].is_array());
+        let text: Value =
+            serde_json::from_str(result["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(&text, structured);
+
+        let missing = call(&mut store, 6, "tools/call", json!({ "name": "vos_hud", "arguments": { "project": "nope" } }));
+        assert_eq!(missing["result"]["isError"], true);
+
+        let plain = call(&mut store, 7, "tools/call", json!({ "name": "vos_constellation", "arguments": {} }));
+        assert!(plain["result"].get("structuredContent").is_none());
     }
 
     #[test]
@@ -413,6 +479,7 @@ mod tests {
             (21, "vos_pack", json!({ "project": "fullmcp", "goal": "v", "budget": 1000 })),
             (22, "vos_calibrate", json!({ "project": "fullmcp" })),
             (23, "vos_constellation", json!({})),
+            (24, "vos_hud", json!({ "project": "fullmcp", "limit": 5 })),
         ] {
             let req = json!({
                 "jsonrpc": "2.0", "id": id, "method": "tools/call",

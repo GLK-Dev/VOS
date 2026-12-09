@@ -1,0 +1,246 @@
+<!doctype html>
+<!-- generated-by: vos | MCP App (SEP-1865) for the `vos_hud` tool. Self-contained: no network access. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOS Constellation HUD</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --card: #f6f8fa;
+    --ok: #1a7f37; --warn: #9a6700; --bad: #cf222e; --accent: #0969da;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --line: #30363d; --card: #161b22;
+    --ok: #3fb950; --warn: #d29922; --bad: #f85149; --accent: #4493f8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 12px; background: var(--bg); color: var(--fg); font-size: 13px; }
+  h1 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+  h1 small { color: var(--muted); font-weight: normal; }
+  h2 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  .tile b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 11px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; border: 1px solid currentColor; }
+  .Easy { color: var(--ok); } .Medium { color: var(--warn); } .Hard { color: var(--bad); }
+  .dirty { color: var(--warn); font-weight: 600; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; min-width: 60px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); font-style: italic; padding: 6px 0; }
+  button { background: var(--card); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; font: inherit; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <h1>VOS Constellation <small id="subtitle">waiting for data&hellip;</small></h1>
+  <button id="refresh" type="button" disabled>Refresh</button>
+</div>
+<div id="root"><p class="empty">Waiting for the <code>vos_hud</code> tool result.</p></div>
+<script>
+(() => {
+  "use strict";
+  const PROTOCOL_VERSION = "2026-01-26";
+  let nextId = 1;
+  const pending = new Map();
+  let lastArgs = {};
+
+  function send(message) { window.parent.postMessage(message, "*"); }
+  function request(method, params) {
+    const id = nextId++;
+    send({ jsonrpc: "2.0", id, method, params });
+    return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  }
+  function notify(method, params) { send({ jsonrpc: "2.0", method, params: params || {} }); }
+
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === "text") node.textContent = v; else node.setAttribute(k, v);
+    }
+    for (const child of children || []) node.append(child);
+    return node;
+  }
+  const fmt = (n) => (typeof n === "number" ? n.toLocaleString("en-US") : "-");
+  const pct = (r) => (typeof r === "number" ? (r * 100).toFixed(0) + "%" : "-");
+  function ago(unix) {
+    if (!unix) return "-";
+    const s = Math.max(0, Math.floor(Date.now() / 1000) - unix);
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return Math.floor(s / 86400) + "d ago";
+  }
+  function tile(value, label) { return el("div", { class: "tile" }, [el("b", { text: value }), el("span", { text: label })]); }
+  function table(headers, rows, numeric) {
+    const head = el("tr", {}, headers.map((h, i) => el("th", { text: h, class: numeric.includes(i) ? "num" : "" })));
+    const body = rows.map((cells) => el("tr", {}, cells.map((c, i) => {
+      const td = el("td", { class: numeric.includes(i) ? "num" : "" });
+      if (c instanceof Node) td.append(c); else td.textContent = c;
+      return td;
+    })));
+    return el("table", {}, [el("thead", {}, [head]), el("tbody", {}, body)]);
+  }
+
+  function render(data) {
+    const root = document.getElementById("root");
+    root.replaceChildren();
+    if (!data || !data.portfolio) {
+      root.append(el("p", { class: "empty", text: "The tool result did not contain HUD data." }));
+      return;
+    }
+    const p = data.portfolio;
+    const roi = data.roi || {};
+    const scope = data.project ? "project " + data.project : "all projects";
+    document.getElementById("subtitle").textContent = scope + " · " + new Date(p.generated_at * 1000).toLocaleString();
+
+    root.append(el("div", { class: "tiles" }, [
+      tile(fmt(p.projects.length), "projects"),
+      tile(fmt(p.total_objects), "indexed objects"),
+      tile(fmt(p.total_dirty_files), "dirty files"),
+      tile(fmt(p.total_stale_facts), "stale facts"),
+      tile(fmt(roi.total_saved_tokens), "tokens saved (" + pct(roi.savings_ratio) + ")"),
+      tile(fmt((data.frictions || []).length), "friction warnings"),
+    ]));
+
+    root.append(el("h2", { text: "Projects" }));
+    const projects = data.project ? p.projects.filter((n) => n.project_name === data.project) : p.projects;
+    if (projects.length === 0) {
+      root.append(el("p", { class: "empty", text: "No registered projects." }));
+    } else {
+      root.append(table(
+        ["", "Project", "Recovery", "Objects", "Dirty", "Stale", "Leases", "Questions", "Active", "Areas"],
+        projects.map((n) => [
+          el("span", { class: n.dirty_files > 0 ? "dirty" : "muted", text: n.dirty_files > 0 ? "●" : "○", title: n.health }),
+          n.project_name + (n.branch ? " (" + n.branch + ")" : ""),
+          el("span", { class: "pill " + n.predicted_difficulty, text: n.predicted_difficulty + " " + n.risk_score }),
+          fmt(n.active_objects), fmt(n.dirty_files), fmt(n.stale_facts_count),
+          fmt(n.active_leases_count), fmt(n.open_questions_count),
+          ago(n.last_activity_at), n.top_areas.length ? n.top_areas.join(", ") : "-",
+        ]),
+        [3, 4, 5, 6, 7],
+      ));
+    }
+    const cal = p.calibration || {};
+    root.append(el("p", { class: "muted", text: "Recovery calibration: " + fmt(cal.total_scored_sessions) +
+      " scored session(s), false alarms " + pct(cal.false_alarm_rate) + ", missed " + pct(cal.missed_difficulty_rate) + "." }));
+
+    root.append(el("h2", { text: "Token ROI" }));
+    const cmds = roi.by_command || [];
+    if (cmds.length === 0) {
+      root.append(el("p", { class: "empty", text: "No telemetry recorded yet." }));
+    } else {
+      const maxSaved = Math.max(1, ...cmds.map((c) => c.saved_tokens));
+      root.append(table(
+        ["Command", "Calls", "Baseline", "Emitted", "Saved", "", "Avg ms"],
+        cmds.map((c) => [
+          c.command, fmt(c.calls), fmt(c.baseline_tokens), fmt(c.emitted_tokens), fmt(c.saved_tokens),
+          el("div", { class: "bar" }, [el("i", { style: "width:" + Math.round((c.saved_tokens / maxSaved) * 100) + "%" })]),
+          c.avg_latency_ms.toFixed(1),
+        ]),
+        [1, 2, 3, 4, 6],
+      ));
+    }
+
+    root.append(el("h2", { text: "Friction warnings" }));
+    const frictions = data.frictions || [];
+    if (frictions.length === 0) {
+      root.append(el("p", { class: "empty", text: "No active friction warnings." }));
+    } else {
+      root.append(table(
+        ["Where", "Symptom", "Avoid", "Hits", "Conf."],
+        frictions.map((f) => [
+          (f.project_name ? f.project_name + ": " : "") + (f.path || "-") + (f.symbol ? " :: " + f.symbol : ""),
+          f.symptom, f.avoid_pattern, fmt(f.hits_count), pct(f.confidence),
+        ]),
+        [3, 4],
+      ));
+    }
+    reportSize();
+  }
+
+  function payloadFrom(result) {
+    if (!result) return null;
+    if (result.structuredContent) return result.structuredContent;
+    const text = (result.content || []).find((c) => c.type === "text");
+    if (!text) return null;
+    try { return JSON.parse(text.text); } catch { return null; }
+  }
+  function applyTheme(ctx) {
+    if (ctx && (ctx.theme === "dark" || ctx.theme === "light")) document.documentElement.dataset.theme = ctx.theme;
+  }
+  function reportSize() {
+    notify("ui/notifications/size-changed", {
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+    });
+  }
+
+  window.addEventListener("message", (event) => {
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && pending.has(msg.id) && !msg.method) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(msg.error); else resolve(msg.result);
+      return;
+    }
+    switch (msg.method) {
+      case "ui/notifications/tool-input":
+        lastArgs = (msg.params && msg.params.arguments) || {};
+        break;
+      case "ui/notifications/tool-result":
+        render(payloadFrom(msg.params));
+        break;
+      case "ui/notifications/host-context-changed":
+        applyTheme(msg.params);
+        break;
+      case "ui/resource-teardown":
+        if (msg.id !== undefined) send({ jsonrpc: "2.0", id: msg.id, result: {} });
+        break;
+      default:
+        if (msg.id !== undefined && msg.method) {
+          send({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Method not found: " + msg.method } });
+        }
+    }
+  });
+
+  const refresh = document.getElementById("refresh");
+  refresh.addEventListener("click", async () => {
+    refresh.disabled = true;
+    try {
+      render(payloadFrom(await request("tools/call", { name: "vos_hud", arguments: lastArgs })));
+    } catch (err) {
+      document.getElementById("subtitle").textContent = "refresh failed: " + ((err && err.message) || "unknown error");
+    } finally {
+      refresh.disabled = false;
+    }
+  });
+
+  if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+
+  request("ui/initialize", {
+    protocolVersion: PROTOCOL_VERSION,
+    appInfo: { name: "vos-hud", version: "1" },
+    clientInfo: { name: "vos-hud", version: "1" },
+    appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+  }).then((result) => {
+    applyTheme(result && result.hostContext);
+    notify("ui/notifications/initialized");
+    refresh.disabled = false;
+  }).catch(() => {
+    notify("ui/notifications/initialized");
+  });
+})();
+</script>
+</body>
+</html>
