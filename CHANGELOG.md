@@ -19,6 +19,16 @@ Phase B (`v3.2`) benchmark hygiene:
 - **Root cause of the live MRR drop (0.699 < 0.75 gate):** It was not a ranking regression. Repositories registered after the live suite was written (for example `ARCHITECTURE.md` from three other projects) took the top-5 slots. With the scope applied, the live suite scores MRR 0.763, Top-1 3/3, Top-3 19/19, Top-5 43/45. Two genuine misses remain (`clippy`, `active area`).
 - **Sprint #17 (`tortor`)** now asserts that coverage telemetry is present instead of a fixed `Documentation Health: Low`, because the live repository gained documentation and now honestly reports `Partial`.
 
+Phase B (`v3.2`) proof harness:
+
+- **New `crates/vos-bench` crate:** Retrieval metrics (MRR, F1@k, recall@k, budgeted context yield), a lexical term-overlap baseline, and a paired-comparison engine. The engine reports the mean delta, a paired bootstrap confidence interval (seeded, so it is reproducible), win/tie/loss counts and an `improvement` / `regression` / `inconclusive` verdict.
+- **Dataset adapters:** VibeMemBench, ContextBench and Agent Retrieval Bench task files, plus native JSONL. They accept JSONL, JSON arrays, or objects with a records array, and field names can be overridden (`--id-field`, `--query-field`, `--gold-field`, `--repo-field`).
+- **External agent runner:** VOS makes no LLM calls. `vos benchmark run` gives every task to a user-supplied agent command twice, with memory ON and with memory OFF, using the same agent, seed and token budget. Available placeholders: `{task_id}`, `{seed}`, `{budget}`, `{memory}`, `{prompt_file}`. Both arms are saved as `on.jsonl` / `off.jsonl`.
+- **CLI:** `vos benchmark gold`, `vos benchmark retrieval`, `vos benchmark run` and `vos benchmark paired` (all support `--json`). The CLI only parses and prints; the logic lives in `vos_bench::driver`.
+- **Frozen gold-context suite (`bench/gold/`):** 15 hand-labelled queries over two small corpora (Rust and Python), gated in CI by `cargo test -p vos-bench --test gold_ci`. Measured on 2026-12-09: VOS MRR 0.789 / F1@5 0.376. **Negative result:** the lexical baseline scores higher (MRR 0.933 / F1@5 0.396). In 5 of 15 queries VOS ranks overview docs above the implementing file.
+- **CI workflow (`.github/workflows/ci.yml`):** clippy and tests on Ubuntu and Windows, plus a gold-suite regression job.
+- **Results page (`website/results.html`, EN/RU):** gold, live, recovery-calibration and agent-outcome sections. Every number comes with its reproduction command, negative results included. It states plainly that no paired ON/OFF agent-outcome runs have been published yet.
+
 ## [3.0.0] - 2026-12-09
 
 Sprint D (`v3.0`) Streamable HTTP MCP Transport, Constellation HUD 2.0, Zero-Friction Distribution & Website/Wiki 3.0:

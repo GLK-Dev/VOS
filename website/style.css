@@ -345,3 +345,10 @@ footer {
 @media (max-width: 960px) {
   .lab-grid, .lab-stats { grid-template-columns: 1fr; }
 }
+/* Results page: reproduction commands */
+#gold pre, #live pre, #recovery pre, #outcomes pre {
+  margin: 14px 0 0; padding: 14px 16px; overflow-x: auto;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev);
+  font-size: 13px; line-height: 1.55;
+}
+#gold p, #live p, #recovery p, #outcomes p { margin-top: 14px; line-height: 1.6; }

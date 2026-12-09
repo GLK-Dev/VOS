@@ -1,0 +1,18 @@
+[package]
+name = "vos-bench"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "Paired ON/OFF benchmark harness, retrieval metrics, and dataset adapters for VOS (no LLM calls)"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true
+vos-core.workspace = true
+vos-store.workspace = true
+vos-indexer.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

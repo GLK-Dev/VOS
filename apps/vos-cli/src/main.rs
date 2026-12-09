@@ -733,6 +733,142 @@ enum BenchmarkCommands {
         #[arg(long, default_value_t = 15)]
         limit: usize,
     },
+    /// Run the frozen gold-context suite; exits non-zero below its thresholds.
+    Gold {
+        /// Path to the gold suite YAML.
+        #[arg(long, default_value = "bench/gold/suite.yaml")]
+        suite: PathBuf,
+    },
+    /// Score VOS against a lexical baseline on an external retrieval dataset
+    /// (ContextBench, Agent Retrieval Bench, or native JSONL).
+    Retrieval {
+        /// Dataset file (JSONL, JSON array, or an object with a records array).
+        dataset: PathBuf,
+        /// Dataset family: contextbench, agent-retrieval-bench, vibemembench, native.
+        #[arg(long, default_value = "native")]
+        kind: String,
+        /// Registered VOS project whose index answers the queries.
+        #[arg(long)]
+        project: String,
+        /// Repository root (defaults to the project's registered root).
+        #[arg(long)]
+        root: Option<PathBuf>,
+        /// Only keep tasks whose repo field equals this value.
+        #[arg(long)]
+        repo: Option<String>,
+        #[command(flatten)]
+        fields: BenchFieldArgs,
+        /// Files considered for precision/recall.
+        #[arg(long, default_value_t = 5)]
+        k: usize,
+        /// Token budget for budgeted yield.
+        #[arg(long, default_value_t = 4000)]
+        budget: usize,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Run every task with memory ON and OFF through an external agent command.
+    /// VOS makes no LLM calls; the command reports each outcome.
+    Run {
+        /// Task file (JSONL, JSON array, or an object with a records array).
+        tasks: PathBuf,
+        /// External agent command line. Placeholders: {task_id} {workdir}
+        /// {seed} {budget} {memory} {prompt_file}.
+        #[arg(long)]
+        agent: String,
+        /// Dataset family: vibemembench, contextbench, agent-retrieval-bench, native.
+        #[arg(long, default_value = "vibemembench")]
+        kind: String,
+        #[command(flatten)]
+        fields: BenchFieldArgs,
+        /// Seed passed to both arms.
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        /// Token budget passed to both arms.
+        #[arg(long, default_value_t = 200_000)]
+        budget: u64,
+        /// Base working directory (each task uses <workdir>/<task_id> if it exists).
+        #[arg(long, default_value = ".")]
+        workdir: PathBuf,
+        /// Output directory for prompts and on.jsonl / off.jsonl.
+        #[arg(long, default_value = "bench/out")]
+        out: PathBuf,
+        /// Run at most this many tasks.
+        #[arg(long)]
+        limit: Option<usize>,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+    /// Compare recorded ON and OFF outcome files with a paired bootstrap CI.
+    Paired {
+        /// Outcomes with memory ON (JSONL or JSON array of {task_id, resolved, score?}).
+        #[arg(long)]
+        on: PathBuf,
+        /// Outcomes with memory OFF.
+        #[arg(long)]
+        off: PathBuf,
+        /// Agent label recorded in the report.
+        #[arg(long, default_value = "unspecified")]
+        agent: String,
+        /// Seed both arms used.
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        /// Token budget both arms used.
+        #[arg(long, default_value_t = 0)]
+        budget: u64,
+        #[command(flatten)]
+        bootstrap: BootstrapArgs,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+struct BenchFieldArgs {
+    /// Override the record field used as the task id.
+    #[arg(long)]
+    id_field: Option<String>,
+    /// Override the record field used as the query / instruction.
+    #[arg(long)]
+    query_field: Option<String>,
+    /// Override the record field holding gold files.
+    #[arg(long)]
+    gold_field: Option<String>,
+    /// Override the record field holding the repository name.
+    #[arg(long)]
+    repo_field: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct BootstrapArgs {
+    /// Bootstrap resamples.
+    #[arg(long, default_value_t = 10_000)]
+    resamples: usize,
+    /// Confidence level for the interval.
+    #[arg(long, default_value_t = 0.95)]
+    confidence: f64,
+    /// Bootstrap seed.
+    #[arg(long, default_value_t = 0x5EED_0B05)]
+    bootstrap_seed: u64,
+}
+
+impl BenchFieldArgs {
+    fn into_overrides(self) -> vos_bench::dataset::FieldOverrides {
+        vos_bench::dataset::FieldOverrides {
+            id: self.id_field,
+            query: self.query_field,
+            gold: self.gold_field,
+            repo: self.repo_field,
+        }
+    }
+}
+
+impl BootstrapArgs {
+    fn into_config(self) -> vos_bench::stats::BootstrapConfig {
+        vos_bench::stats::BootstrapConfig {
+            resamples: self.resamples,
+            confidence: self.confidence,
+            seed: self.bootstrap_seed,
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -3751,8 +3887,171 @@ fn handle_benchmark(store: &Store, action: BenchmarkCommands, json: bool) -> Res
                 }
             }
         }
+        BenchmarkCommands::Gold { suite } => {
+            let report = vos_bench::gold::run_gold_suite_file(&suite)?;
+            if json {
+                print_json(&report)?;
+            } else {
+                println!("Gold suite: {}", suite.display());
+                print_run_summary("VOS", report.settings.k, &report.vos);
+                print_run_summary("baseline", report.settings.k, &report.baseline);
+                println!(
+                    "Thresholds: MRR >= {:.3}, F1@{} >= {:.3}, yield >= {:.3}",
+                    report.thresholds.min_mrr,
+                    report.settings.k,
+                    report.thresholds.min_f1,
+                    report.thresholds.min_yield
+                );
+                for failure in &report.failures {
+                    println!("FAIL: {failure}");
+                }
+                if report.passed {
+                    println!("PASS");
+                }
+            }
+            if !report.passed {
+                anyhow::bail!("gold suite below thresholds: {}", report.failures.join("; "));
+            }
+        }
+        BenchmarkCommands::Retrieval {
+            dataset,
+            kind,
+            project,
+            root,
+            repo,
+            fields,
+            k,
+            budget,
+            bootstrap,
+        } => {
+            let cfg = vos_bench::driver::RetrievalDatasetConfig {
+                dataset,
+                kind: vos_bench::dataset::DatasetKind::parse(&kind)?,
+                overrides: fields.into_overrides(),
+                project,
+                root,
+                repo_filter: repo,
+                settings: vos_bench::retrieval::EvalSettings { k, budget_tokens: budget },
+                bootstrap: bootstrap.into_config(),
+            };
+            let report = vos_bench::driver::run_retrieval_dataset(store, &cfg)?;
+            if json {
+                return print_json(&report);
+            }
+            println!(
+                "Dataset: {} ({:?}) | project {} | root {}",
+                report.dataset, report.kind, report.project, report.root
+            );
+            println!(
+                "Tasks: {} | skipped records: {} | filtered by repo: {} | without gold: {}",
+                report.tasks, report.skipped_records, report.filtered_out, report.no_gold
+            );
+            print_run_summary("VOS", cfg.settings.k, &report.vos.summary);
+            print_run_summary("baseline", cfg.settings.k, &report.baseline.summary);
+            print_paired_report("RR delta (VOS - baseline)", &report.paired);
+        }
+        BenchmarkCommands::Run {
+            tasks,
+            agent,
+            kind,
+            fields,
+            seed,
+            budget,
+            workdir,
+            out,
+            limit,
+            bootstrap,
+        } => {
+            let cfg = vos_bench::driver::OutcomeRunConfig {
+                tasks,
+                kind: vos_bench::dataset::DatasetKind::parse(&kind)?,
+                overrides: fields.into_overrides(),
+                agent_command: agent,
+                seed,
+                budget_tokens: budget,
+                workdir,
+                out_dir: out,
+                limit,
+                bootstrap: bootstrap.into_config(),
+            };
+            let result = vos_bench::driver::run_outcome_dataset(&cfg)?;
+            if json {
+                return print_json(&result);
+            }
+            println!(
+                "Tasks: {} | skipped records: {}",
+                result.tasks_file, result.skipped_records
+            );
+            println!("ON outcomes:  {}", result.on_outcomes);
+            println!("OFF outcomes: {}", result.off_outcomes);
+            print_paired_report("Outcome delta (ON - OFF)", &result.report);
+        }
+        BenchmarkCommands::Paired {
+            on,
+            off,
+            agent,
+            seed,
+            budget,
+            bootstrap,
+        } => {
+            let conditions = vos_bench::paired::RunConditions {
+                agent,
+                seed,
+                budget_tokens: budget,
+            };
+            let report = vos_bench::driver::compare_outcome_files(
+                &on,
+                &off,
+                conditions,
+                &bootstrap.into_config(),
+            )?;
+            if json {
+                return print_json(&report);
+            }
+            print_paired_report("Outcome delta (ON - OFF)", &report);
+        }
     }
     Ok(())
+}
+
+fn print_run_summary(label: &str, k: usize, summary: &vos_bench::retrieval::RunSummary) {
+    println!(
+        "{label:<8} MRR {:.3} | F1@{k} {:.3} | recall@{k} {:.3} | yield {:.3} | cases {}",
+        summary.mrr,
+        summary.mean_f1_at_k,
+        summary.mean_recall_at_k,
+        summary.mean_budgeted_yield,
+        summary.cases
+    );
+}
+
+fn print_paired_report(label: &str, report: &vos_bench::paired::PairedReport) {
+    let d = &report.delta;
+    println!(
+        "{label}: {:+.3} [{:+.3}, {:+.3}] at {:.0}% ({} resamples) -> {}",
+        d.estimate,
+        d.lower,
+        d.upper,
+        d.confidence * 100.0,
+        d.resamples,
+        report.verdict
+    );
+    println!(
+        "Paired tasks: {} | means {:.3} vs {:.3} | wins {} / losses {} / ties {}",
+        report.paired_tasks, report.on_mean, report.off_mean, report.wins, report.losses, report.ties
+    );
+    if !report.unpaired_task_ids.is_empty() {
+        println!(
+            "Unpaired (excluded): {}",
+            report.unpaired_task_ids.join(", ")
+        );
+    }
+    if !report.conditions.agent.is_empty() {
+        println!(
+            "Conditions: agent `{}` | seed {} | budget {}",
+            report.conditions.agent, report.conditions.seed, report.conditions.budget_tokens
+        );
+    }
 }
 
 fn check_benchmark_thresholds(

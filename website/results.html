@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>VOS — Benchmark Results (including negative ones)</title>
+  <meta name="description" content="Measured VOS retrieval and recovery numbers, including the cases where VOS loses to a plain lexical baseline. Every number lists the command that reproduces it."/>
+  <link rel="icon" type="image/svg+xml" href="assets/vos-logo.svg"/>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div class="nebula"></div>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="index.html">
+      <img src="assets/vos-logo.jpg" alt="VOS Logo"/>
+      <span>VOS</span>
+      <span class="badge-ver">v3.0.0</span>
+    </a>
+    <nav class="nav">
+      <a href="index.html" data-en="Home" data-ru="Главная">Home</a>
+      <a href="#gold" data-en="Gold suite" data-ru="Gold-набор">Gold suite</a>
+      <a href="#live" data-en="Live suite" data-ru="Live-набор">Live suite</a>
+      <a href="#recovery" data-en="Recovery" data-ru="Recovery">Recovery</a>
+      <a href="#outcomes" data-en="Agent outcomes" data-ru="Исходы агента">Agent outcomes</a>
+      <a href="wiki.html" data-i18n="nav_wiki">Wiki Docs</a>
+    </nav>
+    <div class="top-actions">
+      <div class="lang-toggle" role="group" aria-label="Language">
+        <button type="button" data-lang="en" class="active">EN</button>
+        <button type="button" data-lang="ru">RU</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="Benchmark Results — Including the Ones We Lose" data-ru="Результаты бенчмарков — включая проигранные">Benchmark Results — Including the Ones We Lose</h2>
+        <p data-en="Every number below was measured on 2026-12-09 and comes with the command that reproduces it. Negative results stay on this page." data-ru="Все цифры ниже измерены 2026-12-09, и для каждой указана команда, которая её воспроизводит. Отрицательные результаты остаются на этой странице.">Every number below was measured on 2026-12-09 and comes with the command that reproduces it. Negative results stay on this page.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="gold">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="1. Frozen gold-context suite (CI gate)" data-ru="1. Замороженный gold-набор (гейт в CI)">1. Frozen gold-context suite (CI gate)</h2>
+        <p data-en="15 hand-labelled queries over two small corpora (Rust and Python) in bench/gold. CI fails the build if VOS drops below the thresholds." data-ru="15 вручную размеченных запросов по двум небольшим корпусам (Rust и Python) в bench/gold. CI падает, если VOS опускается ниже порогов.">15 hand-labelled queries over two small corpora (Rust and Python) in bench/gold. CI fails the build if VOS drops below the thresholds.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-en="Retriever" data-ru="Ретривер">Retriever</th>
+              <th>MRR</th>
+              <th>F1@5</th>
+              <th>Recall@5</th>
+              <th data-en="Budgeted yield (4000 tok)" data-ru="Выход в бюджете (4000 ток.)">Budgeted yield (4000 tok)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="vos-col">VOS 3.0</td>
+              <td class="vos-col">0.789</td>
+              <td class="vos-col">0.376</td>
+              <td class="vos-col">1.000</td>
+              <td class="vos-col">1.000</td>
+            </tr>
+            <tr>
+              <td data-en="Lexical baseline (term overlap)" data-ru="Лексический baseline (пересечение термов)">Lexical baseline (term overlap)</td>
+              <td><strong>0.933</strong></td>
+              <td><strong>0.396</strong></td>
+              <td>1.000</td>
+              <td>1.000</td>
+            </tr>
+            <tr>
+              <td data-en="CI thresholds" data-ru="Пороги CI">CI thresholds</td>
+              <td>&ge; 0.75</td>
+              <td>&ge; 0.35</td>
+              <td>&mdash;</td>
+              <td>&ge; 0.95</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong data-en="Negative result:" data-ru="Отрицательный результат:">Negative result:</strong>
+        <span data-en="on this suite VOS ranks below a plain lexical baseline. In 5 of 15 queries VOS places overview documents (README.md, docs/architecture.md, docs/pipeline.md) above the file that implements the answer: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) and pixelflow-aspect (0.50). Recall@5 and yield are saturated because the corpora are small enough to fit the budget, so they do not separate the two retrievers here." data-ru="на этом наборе VOS уступает простому лексическому baseline. В 5 из 15 запросов VOS ставит обзорные документы (README.md, docs/architecture.md, docs/pipeline.md) выше файла, который реализует ответ: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) и pixelflow-aspect (0.50). Recall@5 и yield упираются в потолок, потому что корпуса целиком помещаются в бюджет, поэтому здесь они не различают ретриверы.">on this suite VOS ranks below a plain lexical baseline. In 5 of 15 queries VOS places overview documents (README.md, docs/architecture.md, docs/pipeline.md) above the file that implements the answer: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) and pixelflow-aspect (0.50). Recall@5 and yield are saturated because the corpora are small enough to fit the budget, so they do not separate the two retrievers here.</span>
+      </p>
+      <pre><code>vos benchmark gold --suite bench/gold/suite.yaml
+cargo test -p vos-bench --test gold_ci -- --nocapture</code></pre>
+    </div>
+  </section>
+
+  <section id="live">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="2. Live search suite (the VOS repository itself)" data-ru="2. Live-набор поиска (сам репозиторий VOS)">2. Live search suite (the VOS repository itself)</h2>
+        <p data-en="45 queries against the developer's live database, scoped to four registered projects so unrelated repositories cannot crowd the top 5." data-ru="45 запросов к живой базе разработчика, ограниченных четырьмя зарегистрированными проектами, чтобы посторонние репозитории не вытесняли top-5.">45 queries against the developer's live database, scoped to four registered projects so unrelated repositories cannot crowd the top 5.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th data-en="Metric" data-ru="Метрика">Metric</th><th data-en="Value" data-ru="Значение">Value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>MRR</td><td class="vos-col">0.763</td></tr>
+            <tr><td>Top-1</td><td>3 / 3</td></tr>
+            <tr><td>Top-3</td><td>19 / 19</td></tr>
+            <tr><td>Top-5</td><td>43 / 45</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong data-en="Known misses:" data-ru="Известные промахи:">Known misses:</strong>
+        <span data-en="the queries “clippy” and “active area” do not return their expected file in the top 5. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such." data-ru="запросы «clippy» и «active area» не возвращают ожидаемый файл в top-5. До ограничения по проектам тот же набор давал MRR 0.699, потому что файлы других зарегистрированных проектов занимали верхние места. Это была проблема гигиены бенчмарка, а не улучшение ранжирования, и мы так её и называем.">the queries “clippy” and “active area” do not return their expected file in the top 5. Before scoping, the same suite scored MRR 0.699 because files from other registered projects took the top slots. That was a benchmark-hygiene problem, not a ranking improvement, and we report it as such.</span>
+      </p>
+      <p data-en="This suite depends on a private local database, so it is not reproducible outside the author's machine. The gold suite above is the reproducible one." data-ru="Этот набор зависит от приватной локальной базы, поэтому вне машины автора он не воспроизводится. Воспроизводимый набор — gold-набор выше.">This suite depends on a private local database, so it is not reproducible outside the author's machine. The gold suite above is the reproducible one.</p>
+    </div>
+  </section>
+
+  <section id="recovery">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="3. Recovery-difficulty prediction" data-ru="3. Предсказание сложности восстановления">3. Recovery-difficulty prediction</h2>
+        <p data-en="Before a session, VOS predicts how hard it will be to resume work. After the session, the user rates it. Calibration compares the two." data-ru="Перед сессией VOS предсказывает, насколько трудно будет вернуться к работе. После сессии пользователь её оценивает. Калибровка сравнивает одно с другим.">Before a session, VOS predicts how hard it will be to resume work. After the session, the user rates it. Calibration compares the two.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th data-en="Metric" data-ru="Метрика">Metric</th><th data-en="Value" data-ru="Значение">Value</th></tr>
+          </thead>
+          <tbody>
+            <tr><td data-en="Scored sessions" data-ru="Оценённых сессий">Scored sessions</td><td>58</td></tr>
+            <tr><td data-en="False-alarm rate (predicted Hard, was not)" data-ru="Ложные тревоги (предсказано Hard, оказалось нет)">False-alarm rate (predicted Hard, was not)</td><td><strong>50%</strong></td></tr>
+            <tr><td data-en="Missed-difficulty rate (hard session not flagged)" data-ru="Пропущенная сложность (трудная сессия не отмечена)">Missed-difficulty rate (hard session not flagged)</td><td><strong>36%</strong></td></tr>
+            <tr><td data-en="Average self-rated quality" data-ru="Средняя самооценка качества">Average self-rated quality</td><td>4.95 / 5</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong data-en="Negative result:" data-ru="Отрицательный результат:">Negative result:</strong>
+        <span data-en="the predictor is not yet reliable. Half of its Hard warnings are false alarms, and it misses about a third of genuinely hard sessions. All sessions come from one developer, and quality is self-rated, which is why the 4.95 average should not be read as independent evidence. Calibration reweights the heuristics automatically, and the recovery gate stays open until a further 20–30 real sessions are collected." data-ru="предсказатель пока ненадёжен. Половина его предупреждений Hard — ложные тревоги, и он пропускает около трети действительно трудных сессий. Все сессии — от одного разработчика, а качество оценено самим пользователем, поэтому среднее 4.95 не стоит считать независимым доказательством. Калибровка автоматически перевзвешивает эвристики, а гейт recovery остаётся открытым, пока не набрано ещё 20–30 реальных сессий.">the predictor is not yet reliable. Half of its Hard warnings are false alarms, and it misses about a third of genuinely hard sessions. All sessions come from one developer, and quality is self-rated, which is why the 4.95 average should not be read as independent evidence. Calibration reweights the heuristics automatically, and the recovery gate stays open until a further 20–30 real sessions are collected.</span>
+      </p>
+      <pre><code>vos --json calibrate</code></pre>
+    </div>
+  </section>
+
+  <section id="outcomes">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-en="4. Agent task outcomes, memory ON vs OFF" data-ru="4. Исходы задач агента: память ON и OFF">4. Agent task outcomes, memory ON vs OFF</h2>
+        <p data-en="Not measured yet. We do not publish an outcome claim without a paired run." data-ru="Пока не измерено. Мы не публикуем утверждений об исходах без парного прогона.">Not measured yet. We do not publish an outcome claim without a paired run.</p>
+      </div>
+      <p data-en="The harness is in place: vos benchmark run gives each task to an external agent command twice, with memory ON and with memory OFF, using the same agent, seed and token budget. It then reports the mean difference with a paired bootstrap 95% confidence interval and a verdict of improvement, regression or inconclusive. VOS itself makes no LLM calls. Adapters read VibeMemBench, ContextBench and Agent Retrieval Bench task files. Results will appear here, whichever way they go." data-ru="Инфраструктура готова: vos benchmark run дважды отдаёт каждую задачу внешней команде агента, с памятью ON и OFF, с тем же агентом, seed и бюджетом токенов. Затем выводится средняя разница с парным bootstrap 95% доверительным интервалом и вердиктом improvement, regression или inconclusive. Сам VOS не делает LLM-вызовов. Адаптеры читают файлы задач VibeMemBench, ContextBench и Agent Retrieval Bench. Результаты появятся здесь, каким бы ни был итог.">The harness is in place: vos benchmark run gives each task to an external agent command twice, with memory ON and with memory OFF, using the same agent, seed and token budget. It then reports the mean difference with a paired bootstrap 95% confidence interval and a verdict of improvement, regression or inconclusive. VOS itself makes no LLM calls. Adapters read VibeMemBench, ContextBench and Agent Retrieval Bench task files. Results will appear here, whichever way they go.</p>
+      <pre><code>vos benchmark run tasks.jsonl --kind vibemembench --seed 7 --budget 200000 \
+  --agent "my-agent --task {task_id} --memory {memory} --prompt {prompt_file}"
+vos benchmark paired --on bench/out/on.jsonl --off bench/out/off.jsonl
+vos benchmark retrieval contextbench.jsonl --kind contextbench --project myrepo</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container footer-inner">
+    <div><strong>VOS v3.0.0</strong> · Velocity Orientation System</div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <a href="index.html">Home</a>
+      <a href="wiki.html">Wiki 3.0</a>
+      <a href="https://github.com/GLK-Dev/VOS/tree/main/bench" target="_blank" rel="noopener">bench/</a>
+      <a href="https://github.com/GLK-Dev/VOS/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
+    </div>
+  </div>
+</footer>
+
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

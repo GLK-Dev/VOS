@@ -1,0 +1,95 @@
+# Frozen gold-context regression suite.
+#
+# Each case is a natural-language query an agent might ask, labelled with the
+# files that actually answer it. `cargo test -p vos-bench --test gold_ci`
+# indexes the corpora below into an in-memory store and fails if VOS drops
+# below the thresholds. Thresholds sit slightly below the measured scores so
+# real regressions fail while harmless ranking noise does not.
+#
+# Do not edit the corpus or the labels to make a failing run pass. If a change
+# legitimately moves the numbers, re-measure and update the thresholds in the
+# same commit with an explanation.
+
+projects:
+  - name: gold-ledger
+    path: corpus/ledger
+  - name: gold-pixelflow
+    path: corpus/pixelflow
+
+k: 5
+budget_tokens: 4000
+
+# Measured 2026-12-09: VOS MRR 0.789, F1@5 0.376, budgeted yield 1.000.
+# The lexical baseline scored MRR 0.933 / F1@5 0.396 on the same cases:
+# VOS currently ranks overview docs (README, architecture) above the
+# implementing file for 5 of 15 queries. Yield is saturated because the
+# corpora are small enough to fit the 4000-token budget.
+thresholds:
+  min_mrr: 0.75
+  min_f1: 0.35
+  min_yield: 0.95
+
+cases:
+  # ---- ledger (Rust) ----
+  - id: ledger-verify-token
+    project: gold-ledger
+    query: where is the bearer token signature verified
+    gold_files: [src/auth/token.rs]
+  - id: ledger-token-expiry
+    project: gold-ledger
+    query: expired token rejection
+    gold_files: [src/auth/token.rs]
+  - id: ledger-logout
+    project: gold-ledger
+    query: revoke session on logout
+    gold_files: [src/auth/session.rs]
+  - id: ledger-fsync
+    project: gold-ledger
+    query: fsync before acknowledging a write
+    gold_files: [src/storage/wal.rs, docs/architecture.md]
+  - id: ledger-segment-roll
+    project: gold-ledger
+    query: roll to a new log segment when full
+    gold_files: [src/storage/wal.rs]
+  - id: ledger-compaction
+    project: gold-ledger
+    query: merge sealed segments and delete them to reclaim disk space
+    gold_files: [src/storage/compaction.rs, docs/operations.md]
+  - id: ledger-routes
+    project: gold-ledger
+    query: which HTTP routes exist for login and kv
+    gold_files: [src/api/routes.rs]
+  - id: ledger-env-config
+    project: gold-ledger
+    query: environment variable overrides for port and data dir
+    gold_files: [src/config.rs]
+  - id: ledger-key-rotation
+    project: gold-ledger
+    query: rotating the signing key
+    gold_files: [docs/operations.md]
+
+  # ---- pixelflow (Python) ----
+  - id: pixelflow-magic-bytes
+    project: gold-pixelflow
+    query: detect PNG or JPEG from magic bytes
+    gold_files: [pixelflow/pipeline/decode.py]
+  - id: pixelflow-lanczos
+    project: gold-pixelflow
+    query: lanczos resampling kernel
+    gold_files: [pixelflow/pipeline/resize.py]
+  - id: pixelflow-aspect
+    project: gold-pixelflow
+    query: keep aspect ratio when resizing
+    gold_files: [pixelflow/pipeline/resize.py]
+  - id: pixelflow-srgb
+    project: gold-pixelflow
+    query: convert srgb to linear gamma
+    gold_files: [pixelflow/pipeline/color.py]
+  - id: pixelflow-lru
+    project: gold-pixelflow
+    query: evict least recently used cache entries
+    gold_files: [pixelflow/cache.py]
+  - id: pixelflow-cli-args
+    project: gold-pixelflow
+    query: command line arguments for width and method
+    gold_files: [pixelflow/cli.py]
