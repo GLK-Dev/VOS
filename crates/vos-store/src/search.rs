@@ -22,6 +22,8 @@ const ALL_TERMS_MATCH_BOOST: f64 = 12.0;
 const PHRASE_MATCH_BOOST: f64 = 8.0;
 /// Base bonus for architectural/specification documents under concept queries.
 const CONCEPT_DOC_BASE_BOOST: f64 = 8.0;
+/// Score bonus for markdown/doc artifacts when the query carries Documentation intent.
+const DOCUMENTATION_INTENT_BOOST: f64 = 16.0;
 /// Score bonus per matching tag when query terms match attached object tags.
 const TAG_MATCH_BOOST: f64 = 18.0;
 /// Bonus when an expanded concept synonym from `config/concepts.yaml` matches.
@@ -833,6 +835,18 @@ fn score_search_candidate(
             label: "concept document boost".to_string(),
             delta: CONCEPT_DOC_BASE_BOOST * 2.5,
         });
+    } else if intent == QueryIntent::Documentation
+        && matches!(cand.hit.kind, ObjectKind::Note | ObjectKind::Doc)
+    {
+        let delta = if exact_title_hit || partial_title_hit || path_hit {
+            DOCUMENTATION_INTENT_BOOST
+        } else {
+            4.0
+        };
+        signals.push(SearchSignal {
+            label: "documentation intent boost".to_string(),
+            delta,
+        });
     }
 
     if cand.matched_concept_expansion && !synonyms.is_empty() {
@@ -887,10 +901,7 @@ fn contains_phrase(haystack_lower: &str, phrase_lower: &str) -> bool {
         return true;
     }
     let snake_phrase = phrase_lower.replace(' ', "_");
-    if haystack_lower.contains(&snake_phrase) {
-        return true;
-    }
-    false
+    haystack_lower.contains(&snake_phrase)
 }
 
 fn build_fts_query(raw: &str) -> Result<String, StoreError> {

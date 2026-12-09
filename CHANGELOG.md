@@ -2,6 +2,14 @@
 
 All notable changes to **VOS (Velocity Orientation System)** are documented in this file.
 
+## [2.1.0] - 2026-12-09
+
+Sprint A (`v2.1`) Zero-Waste Tokens & Zero-Effort Agent/Git Lifecycle Hooks:
+
+- **KV-Cache Prefix-Stable `vos pack`:** Places immutable architectural rules (`vos.rules.toml`), `[Active]` facts, AST symbols, and search chunks in a canonically sorted prefix before `<!-- VOS_CACHE_BOUNDARY -->`, isolating volatile `GitContext`, active `area_leases`, `[Stale]` facts, and session pulse into the tail (`cache_stable_tokens` / `volatile_tokens`).
+- **MCP 2026 Upgrade (37 tools + Resources & Prompts):** Added `resources/list`, `resources/read` (`vos://constellation`, `vos://project/<name>/pack|status|facts|guard|roi`), `prompts/list`, `prompts/get` (`vos_orient`, `vos_preflight_check`, `vos_handoff_wrap`), `--profile core` (8 core tools + `vos_discover` to slash schema token overhead), and `vos_roi`.
+- **Token & Latency ROI Telemetry (`vos roi`, `0008_roi_metrics.sql`):** Tracks emitted vs full-corpus baseline tokens and execution latency across `vos pack` calls.
+- **Zero-Effort Agent & Git Hooks (`vos init --hooks`):** Idempotently scaffolds `.claude/settings.json` (`SessionStart`, `PostToolUse`) and `.git/hooks/post-commit` / `post-checkout` without overwriting existing hooks.
 ## [2.0.0] - 2026-11-26
 
 Official graduation of the `v1.2` -> `v2.0` innovation series from `experimental/recovery-predictor` into `main`, with **0** external AI/daemon dependencies and **35** MCP tools.

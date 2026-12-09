@@ -224,6 +224,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                     "description": { "type": "string", "description": "Optional short description." },
                     "index": { "type": "boolean", "description": "Index directory immediately (default: true)." },
                     "setup_mcp": { "type": "boolean", "description": "Scaffold .mcp.json and .vscode/mcp.json (default: true)." },
+                    "hooks": { "type": "boolean", "description": "Scaffold Claude Code and Git hooks (default: false)." },
                     "force": { "type": "boolean", "description": "Overwrite existing 'vos' MCP entries (default: false)." },
                     "no_ignore": { "type": "boolean", "description": "Include ignored files when indexing (default: false)." }
                 },
@@ -515,13 +516,14 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_pack",
-            "description": "Compile a deterministic value-per-token context pack strictly within `budget` tokens over session state, facts, AST symbol slices, search matches, and graph neighbors.",
+            "description": "Compile a deterministic KV-cache-stable value-per-token context pack strictly within `budget` tokens.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "project": { "type": "string" },
                     "goal": { "type": "string" },
-                    "budget": { "type": "integer", "minimum": 128, "maximum": 128000 }
+                    "budget": { "type": "integer", "minimum": 128, "maximum": 128000 },
+                    "prefix_stable": { "type": "boolean", "description": "Place immutable facts/symbols before volatile git/session tail (default true)." }
                 },
                 "required": ["project", "goal"],
                 "additionalProperties": false
@@ -549,7 +551,54 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "vos_roi",
+            "description": "Aggregate observed token savings vs full corpus size and execution latency across VOS calls.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" }
+                },
+                "required": [],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "vos_discover",
+            "description": "Discover additional VOS MCP tools by keyword when connected with `--profile core` (reduces schema overhead).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string" }
+                },
+                "required": [],
+                "additionalProperties": false
+            }
+        }),
     ]
+}
+
+const CORE_TOOL_NAMES: &[&str] = &[
+    "vos_list_projects",
+    "vos_continue",
+    "vos_pack",
+    "vos_preflight",
+    "vos_guard",
+    "vos_search",
+    "vos_fact",
+    "vos_discover",
+];
+
+/// Returns the compact 8-tool schema subset exposed under `McpProfile::Core`.
+pub(crate) fn core_tool_definitions() -> Vec<Value> {
+    tool_definitions()
+        .into_iter()
+        .filter(|def| {
+            def.get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|n| CORE_TOOL_NAMES.contains(&n))
+        })
+        .collect()
 }
 
 /// Executes an MCP tool call and returns a compact serialized JSON payload.
@@ -793,7 +842,10 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
             let project = require_str(&args_obj, "project")?;
             let goal = require_str(&args_obj, "goal")?;
             let budget = opt_usize(&args_obj, "budget")?.unwrap_or(4000).clamp(128, 128_000);
-            Ok(serde_json::to_value(store.compile_context_pack(project, goal, budget)?)?)
+            let prefix_stable = opt_bool(&args_obj, "prefix_stable")?.unwrap_or(true);
+            Ok(serde_json::to_value(
+                store.compile_context_pack_with_options(project, goal, budget, prefix_stable)?,
+            )?)
         }
         "vos_calibrate" => {
             let project = opt_str(&args_obj, "project")?;
@@ -801,6 +853,33 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
         }
         "vos_constellation" => {
             Ok(serde_json::to_value(store.constellation_portfolio()?)?)
+        }
+        "vos_roi" => {
+            let project = opt_str(&args_obj, "project")?;
+            Ok(serde_json::to_value(store.roi_report(project)?)?)
+        }
+        "vos_discover" => {
+            let q = opt_str(&args_obj, "query")?.map(str::to_lowercase);
+            let matches: Vec<Value> = tool_definitions()
+                .into_iter()
+                .filter(|t| {
+                    let Some(ref term) = q else {
+                        return true;
+                    };
+                    let n = t.get("name").and_then(Value::as_str).unwrap_or("").to_lowercase();
+                    let d = t.get("description").and_then(Value::as_str).unwrap_or("").to_lowercase();
+                    n.contains(term) || d.contains(term)
+                })
+                .take(25)
+                .map(|t| {
+                    json!({
+                        "name": t["name"],
+                        "description": t["description"],
+                        "required": t["inputSchema"]["required"],
+                    })
+                })
+                .collect();
+            Ok(json!({ "tools": matches }))
         }
         _ => Err(McpError::UnknownTool(name.to_string())),
     }
@@ -1020,6 +1099,7 @@ fn handle_init(store: &mut Store, args: &Value) -> Result<Value, McpError> {
             index,
             no_ignore,
             setup_mcp,
+            install_hooks: opt_bool(args, "hooks")?.unwrap_or(false),
             force,
         },
     )?;
@@ -1029,6 +1109,7 @@ fn handle_init(store: &mut Store, args: &Value) -> Result<Value, McpError> {
         "project_created": report.project_created,
         "index_report": report.index_report.as_ref().map(|r| McpIndexReport::from_report(Some(report.project.name.clone()), r)),
         "mcp_configs": report.mcp_configs,
+        "hook_configs": report.hook_configs,
     }))
 }
 

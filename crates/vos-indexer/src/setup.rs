@@ -20,6 +20,7 @@ pub struct InitOptions<'a> {
     pub index: bool,
     pub no_ignore: bool,
     pub setup_mcp: bool,
+    pub install_hooks: bool,
     pub force: bool,
 }
 
@@ -37,6 +38,7 @@ pub struct InitReport {
     pub project_created: bool,
     pub index_report: Option<IndexReport>,
     pub mcp_configs: Vec<McpConfigStatus>,
+    pub hook_configs: Vec<McpConfigStatus>,
 }
 
 /// Idempotently registers a project directory, indexes it, and scaffolds `.mcp.json` and `.vscode/mcp.json`.
@@ -83,6 +85,28 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
         )?);
     }
 
+    let mut hook_configs = Vec::new();
+    if opts.install_hooks {
+        hook_configs.push(ensure_claude_hooks(
+            &root_path.join(".claude").join("settings.json"),
+            &project.name,
+            opts.force,
+        )?);
+        let git_hooks_dir = root_path.join(".git").join("hooks");
+        if git_hooks_dir.is_dir() {
+            hook_configs.push(ensure_git_hook(
+                &git_hooks_dir.join("post-commit"),
+                &project.name,
+                opts.force,
+            )?);
+            hook_configs.push(ensure_git_hook(
+                &git_hooks_dir.join("post-checkout"),
+                &project.name,
+                opts.force,
+            )?);
+        }
+    }
+
     let index_report = if opts.index {
         Some(index_path_with_options(
             store,
@@ -101,6 +125,7 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
         project_created,
         index_report,
         mcp_configs,
+        hook_configs,
     })
 }
 
@@ -310,6 +335,164 @@ fn ensure_mcp_config(
     })
 }
 
+
+fn ensure_claude_hooks(
+    config_path: &Path,
+    project_name: &str,
+    force: bool,
+) -> Result<McpConfigStatus, IndexerError> {
+    if let Some(parent) = config_path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let path_str = config_path.to_string_lossy().into_owned();
+    let mut doc: Value = if config_path.exists() {
+        let raw = fs::read_to_string(config_path)?;
+        match serde_json::from_str(&raw) {
+            Ok(Value::Object(map)) => Value::Object(map),
+            _ if force => json!({}),
+            _ => {
+                return Ok(McpConfigStatus {
+                    path: path_str,
+                    status: "skipped (non-object or invalid JSON; pass --force)".to_string(),
+                });
+            }
+        }
+    } else {
+        json!({})
+    };
+
+    let existed = config_path.exists();
+    let Some(root_obj) = doc.as_object_mut() else {
+        return Ok(McpConfigStatus {
+            path: path_str,
+            status: "skipped".to_string(),
+        });
+    };
+    let hooks_val = root_obj.entry("hooks").or_insert_with(|| json!({}));
+    let Some(hooks_obj) = hooks_val.as_object_mut() else {
+        return Ok(McpConfigStatus {
+            path: path_str,
+            status: "skipped ('hooks' is not a JSON object)".to_string(),
+        });
+    };
+
+    let mut changed = false;
+    changed |= upsert_claude_hook_event(
+        hooks_obj,
+        "SessionStart",
+        "",
+        &format!("vos continue \"{project_name}\" --experimental --json --compact"),
+        force,
+    );
+    changed |= upsert_claude_hook_event(
+        hooks_obj,
+        "PostToolUse",
+        "Edit|Write",
+        &format!("vos index . --project \"{project_name}\" --json"),
+        force,
+    );
+
+    if !changed && existed {
+        return Ok(McpConfigStatus {
+            path: path_str,
+            status: "unchanged".to_string(),
+        });
+    }
+    write_pretty_json(config_path, &doc)?;
+    Ok(McpConfigStatus {
+        path: path_str,
+        status: if existed { "updated" } else { "created" }.to_string(),
+    })
+}
+
+fn upsert_claude_hook_event(
+    hooks_obj: &mut Map<String, Value>,
+    event: &str,
+    matcher: &str,
+    cmd: &str,
+    force: bool,
+) -> bool {
+    let arr_val = hooks_obj.entry(event).or_insert_with(|| json!([]));
+    let Some(arr) = arr_val.as_array_mut() else {
+        return false;
+    };
+    let already = arr.iter().any(|entry| entry.to_string().contains("vos "));
+    if already && !force {
+        return false;
+    }
+    if already && force {
+        arr.retain(|entry| !entry.to_string().contains("vos "));
+    }
+    let mut hook_block = json!({
+        "hooks": [{ "type": "command", "command": cmd }]
+    });
+    if !matcher.is_empty()
+        && let Some(obj) = hook_block.as_object_mut()
+    {
+        obj.insert("matcher".to_string(), json!(matcher));
+    }
+    arr.push(hook_block);
+    true
+}
+
+fn ensure_git_hook(
+    hook_path: &Path,
+    project_name: &str,
+    force: bool,
+) -> Result<McpConfigStatus, IndexerError> {
+    const BEGIN: &str = "# BEGIN VOS HOOK";
+    const END: &str = "# END VOS HOOK";
+    let path_str = hook_path.to_string_lossy().into_owned();
+    let snippet = format!(
+        "{BEGIN}\nvos index . --project \"{project_name}\" >/dev/null 2>&1 || true\n{END}\n"
+    );
+
+    if !hook_path.exists() {
+        fs::write(hook_path, format!("#!/bin/sh\n{snippet}"))?;
+        return Ok(McpConfigStatus {
+            path: path_str,
+            status: "created".to_string(),
+        });
+    }
+
+    let existing = fs::read_to_string(hook_path)?;
+    if existing.contains(BEGIN) {
+        if !force {
+            return Ok(McpConfigStatus {
+                path: path_str,
+                status: "unchanged".to_string(),
+            });
+        }
+        if let (Some(b), Some(e)) = (existing.find(BEGIN), existing.find(END))
+            && b < e
+        {
+            let tail_start = existing[e..]
+                .find('\n')
+                .map(|off| e + off + 1)
+                .unwrap_or(existing.len());
+            let mut updated = String::new();
+            updated.push_str(&existing[..b]);
+            updated.push_str(&snippet);
+            updated.push_str(&existing[tail_start..]);
+            fs::write(hook_path, updated)?;
+            return Ok(McpConfigStatus {
+                path: path_str,
+                status: "updated".to_string(),
+            });
+        }
+    }
+
+    let mut combined = existing;
+    if !combined.ends_with('\n') {
+        combined.push('\n');
+    }
+    combined.push_str(&snippet);
+    fs::write(hook_path, combined)?;
+    Ok(McpConfigStatus {
+        path: path_str,
+        status: "updated".to_string(),
+    })
+}
 fn write_pretty_json(path: &Path, value: &Value) -> Result<(), IndexerError> {
     let encoded = serde_json::to_string_pretty(value)
         .map_err(|e| VosError::InvalidInput(format!("failed to serialize JSON: {e}")))?;
@@ -346,6 +529,7 @@ mod tests {
                 index: true,
                 no_ignore: false,
                 setup_mcp: true,
+                install_hooks: false,
                 force: false,
             },
         )
@@ -371,6 +555,7 @@ mod tests {
                 index: true,
                 no_ignore: false,
                 setup_mcp: true,
+                install_hooks: false,
                 force: false,
             },
         )
@@ -398,11 +583,55 @@ mod tests {
                 index: false,
                 no_ignore: false,
                 setup_mcp: true,
+                install_hooks: false,
                 force: false,
             },
         )
         .unwrap();
         assert!(rep.mcp_configs[0].status.starts_with("skipped"));
         assert_eq!(fs::read_to_string(proj.join(".mcp.json")).unwrap(), "{not-json");
+    }
+    #[test]
+    fn init_project_installs_claude_and_git_hooks_idempotently() {
+        let tmp = TempDir::new().unwrap();
+        let proj = tmp.path().join("hookapp");
+        fs::create_dir_all(proj.join("src")).unwrap();
+        fs::create_dir_all(proj.join(".git/hooks")).unwrap();
+        fs::write(proj.join("src/lib.rs"), "pub fn h() {}\n").unwrap();
+
+        let mut store = Store::open_in_memory().unwrap();
+        let first = init_project(
+            &mut store,
+            InitOptions {
+                path: &proj,
+                name: Some("hookapp"),
+                description: None,
+                index: true,
+                no_ignore: false,
+                setup_mcp: false,
+                install_hooks: true,
+                force: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(first.hook_configs.len(), 3);
+        assert!(proj.join(".claude/settings.json").is_file());
+        assert!(proj.join(".git/hooks/post-commit").is_file());
+
+        let second = init_project(
+            &mut store,
+            InitOptions {
+                path: &proj,
+                name: Some("hookapp"),
+                description: None,
+                index: false,
+                no_ignore: false,
+                setup_mcp: false,
+                install_hooks: true,
+                force: false,
+            },
+        )
+        .unwrap();
+        assert!(second.hook_configs.iter().all(|c| c.status == "unchanged"));
     }
 }

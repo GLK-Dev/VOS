@@ -18,7 +18,7 @@ pub use models::{
     PreflightReport, Project, ProjectActivity, ProjectContext, ProjectContinue, ProjectCoverage,
     ProjectDrift, ProjectEvolution, ProjectFact, ProjectGraph, ProjectHealth, ProjectOwnership,
     ProjectResume, ProjectSnapshot, ProjectStart, ProjectStatus, ProjectSummary, QueryIntent,
-    RecallHit, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RelationType, RiskLevel,
+    RecallHit, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RelationType, RiskLevel, RoiCommandStats, RoiReport,
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchHit,
     SearchSignal, SearchVisibility, SessionStats, SnapshotDiff, SymbolInput, SymbolKind,
     SymbolRecord, TagSummary, WorkSession,

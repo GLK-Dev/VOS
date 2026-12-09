@@ -1,6 +1,7 @@
 //! Deterministic token-budgeted Context Compiler (`vos pack`, `v2.0`).
 
 use std::collections::HashSet;
+use std::time::Instant;
 
 use vos_core::compact::compact_path;
 use vos_core::{ContextPack, GraphDirection, PackedItem};
@@ -13,13 +14,25 @@ pub fn estimate_tokens(text: &str) -> usize {
 }
 
 impl Store {
-    /// Compiles a deterministic value-per-token context bundle strictly within `token_budget`.
+    /// Compiles a deterministic value-per-token context bundle with KV-cache prefix stability enabled.
     pub fn compile_context_pack(
         &self,
         project_name: &str,
         goal: &str,
         token_budget: usize,
     ) -> Result<ContextPack, StoreError> {
+        self.compile_context_pack_with_options(project_name, goal, token_budget, true)
+    }
+
+    /// Compiles a deterministic value-per-token context bundle with configurable KV-cache layout.
+    pub fn compile_context_pack_with_options(
+        &self,
+        project_name: &str,
+        goal: &str,
+        token_budget: usize,
+        prefix_stable: bool,
+    ) -> Result<ContextPack, StoreError> {
+        let started = Instant::now();
         let clean_goal = goal.trim();
         if clean_goal.is_empty() {
             return Err(StoreError::InvalidInput("goal must not be empty".to_string()));
@@ -32,6 +45,26 @@ impl Store {
 
         let mut candidates: Vec<PackedItem> = Vec::new();
         let mut seen_ids = HashSet::new();
+
+        // 0. Declarative architectural guardrails (`vos.rules.toml`) when present.
+        if let Ok(rules) = self.check_guard_rules(project_name, None) {
+            let status_txt = if rules.passed { "PASS" } else { "VIOLATIONS" };
+            let body = format!(
+                "Rules file: `{}` ({} rules, status: {status_txt})",
+                rules.rules_path, rules.rules_checked
+            );
+            push_candidate(
+                &mut candidates,
+                &mut seen_ids,
+                "arch_rules",
+                "rule",
+                Some(rules.rules_path),
+                None,
+                "Architectural Guardrails",
+                &body,
+                112.0,
+            );
+        }
 
         // 1. Core orientation header (Git state + active/last session + handoff).
         let mut orient_lines = Vec::new();
@@ -264,56 +297,127 @@ impl Store {
 
         let items_considered = candidates.len();
         let header_reserve = 28usize;
-        let effective_budget = budget.saturating_sub(header_reserve);
+        let mut selected = Vec::new();
+        let mut used_tokens = header_reserve.min(budget);
 
-        // Sort strictly by value-per-token efficiency, breaking ties by raw value then shorter cost.
-        candidates.sort_by(|a, b| {
+        let cmp_eff = |a: &PackedItem, b: &PackedItem| {
             b.efficiency
                 .total_cmp(&a.efficiency)
                 .then_with(|| b.value.total_cmp(&a.value))
                 .then_with(|| a.tokens.cmp(&b.tokens))
-        });
+                .then_with(|| a.id.cmp(&b.id))
+        };
 
-        let mut selected = Vec::new();
-        let mut used_tokens = header_reserve.min(budget);
+        let mut cache_stable_tokens = used_tokens;
+        let mut volatile_tokens = 0usize;
 
-        // Anchor workspace orientation if it fits within 45% of total budget.
-        if let Some(pos) = candidates.iter().position(|c| c.kind == "session_git") {
-            let anchor_cost = candidates[pos].tokens;
-            if anchor_cost <= budget * 45 / 100 && used_tokens + anchor_cost <= budget {
-                used_tokens += anchor_cost;
-                selected.push(candidates.remove(pos));
+        if prefix_stable {
+            let (mut stable_pool, mut volatile_pool): (Vec<_>, Vec<_>) =
+                candidates.into_iter().partition(is_cache_stable_item);
+            stable_pool.sort_by(cmp_eff);
+            volatile_pool.sort_by(cmp_eff);
+
+            let volatile_reserve = if volatile_pool.is_empty() {
+                0
+            } else {
+                (budget / 5).min(180)
+            };
+            let stable_cap = budget.saturating_sub(volatile_reserve);
+
+            let mut stable_selected = Vec::new();
+            for item in stable_pool {
+                if used_tokens + item.tokens <= stable_cap {
+                    used_tokens += item.tokens;
+                    cache_stable_tokens += item.tokens;
+                    stable_selected.push(item);
+                }
             }
-        }
+            // Canonical ordering inside cacheable prefix guarantees byte-for-byte KV-cache hits.
+            stable_selected.sort_by(|a, b| {
+                stable_tier_rank(&a.kind)
+                    .cmp(&stable_tier_rank(&b.kind))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
 
-        for item in candidates {
-            if used_tokens + item.tokens <= effective_budget + header_reserve {
-                used_tokens += item.tokens;
-                selected.push(item);
+            let mut volatile_selected = Vec::new();
+            for item in volatile_pool {
+                if used_tokens + item.tokens <= budget {
+                    used_tokens += item.tokens;
+                    volatile_tokens += item.tokens;
+                    volatile_selected.push(item);
+                }
             }
-        }
+            volatile_selected.sort_by(|a, b| {
+                volatile_tier_rank(&a.kind)
+                    .cmp(&volatile_tier_rank(&b.kind))
+                    .then_with(|| a.id.cmp(&b.id))
+            });
 
-        selected.sort_by_key(|i| match i.kind.as_str() {
-            "session_git" => 0,
-            "lease" => 1,
-            "fact" => 2,
-            "question" => 3,
-            "symbol" => 4,
-            "search" => 5,
-            _ => 6,
-        });
+            selected.extend(stable_selected);
+            selected.extend(volatile_selected);
+        } else {
+            candidates.sort_by(cmp_eff);
+            if let Some(pos) = candidates.iter().position(|c| c.kind == "session_git") {
+                let anchor_cost = candidates[pos].tokens;
+                if anchor_cost <= budget * 45 / 100 && used_tokens + anchor_cost <= budget {
+                    used_tokens += anchor_cost;
+                    selected.push(candidates.remove(pos));
+                }
+            }
+            for item in candidates {
+                if used_tokens + item.tokens <= budget {
+                    used_tokens += item.tokens;
+                    selected.push(item);
+                }
+            }
+            selected.sort_by_key(|i| match i.kind.as_str() {
+                "session_git" => 0,
+                "lease" => 1,
+                "rule" => 2,
+                "fact" => 3,
+                "question" => 4,
+                "symbol" => 5,
+                "search" => 6,
+                _ => 7,
+            });
+            volatile_tokens = used_tokens.saturating_sub(cache_stable_tokens);
+        }
 
         let items_selected = selected.len();
         let omitted_count = items_considered.saturating_sub(items_selected);
         let utilization_ratio = ((used_tokens as f64 / budget as f64) * 1000.0).round() / 1000.0;
 
-        let mut md = format!(
-            "# VOS Context Pack: `{}`\nGoal: {}\nBudget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
-            cont.resume.project.name, clean_goal, used_tokens, budget, items_selected, omitted_count
-        );
-        for item in &selected {
-            md.push_str(&format!("\n## {} [{}t]\n{}\n", item.title, item.tokens, item.content));
-        }
+        let md = if prefix_stable {
+            let mut out = format!("# VOS Context Pack: `{}`\nGoal: {}\n", cont.resume.project.name, clean_goal);
+            let mut emitted_boundary = false;
+            for item in &selected {
+                if !is_cache_stable_item(item) && !emitted_boundary {
+                    out.push_str("\n<!-- VOS_CACHE_BOUNDARY -->\n");
+                    emitted_boundary = true;
+                }
+                out.push_str(&format!("\n## {} [{}t]\n{}\n", item.title, item.tokens, item.content));
+            }
+            if !emitted_boundary {
+                out.push_str("\n<!-- VOS_CACHE_BOUNDARY -->\n");
+            }
+            out.push_str(&format!(
+                "\n<!-- Pack Stats: {used_tokens}/{budget} tokens ({items_selected} packed, {omitted_count} omitted; stable={cache_stable_tokens}t, volatile={volatile_tokens}t) -->\n"
+            ));
+            out
+        } else {
+            let mut out = format!(
+                "# VOS Context Pack: `{}`\nGoal: {}\nBudget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
+                cont.resume.project.name, clean_goal, used_tokens, budget, items_selected, omitted_count
+            );
+            for item in &selected {
+                out.push_str(&format!("\n## {} [{}t]\n{}\n", item.title, item.tokens, item.content));
+            }
+            out
+        };
+
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let baseline = self.estimate_project_corpus_tokens(&cont.resume.project.name);
+        let _ = self.record_roi_event(Some(&cont.resume.project.name), "pack", baseline, used_tokens, elapsed_ms);
 
         Ok(ContextPack {
             project_name: cont.resume.project.name,
@@ -321,6 +425,9 @@ impl Store {
             token_budget: budget,
             used_tokens,
             utilization_ratio,
+            prefix_stable,
+            cache_stable_tokens,
+            volatile_tokens,
             items_considered,
             items_selected,
             omitted_count,
@@ -376,6 +483,35 @@ fn term_overlap_score(haystack: &str, terms: &[String]) -> f64 {
     hits as f64 / terms.len() as f64
 }
 
+
+fn is_cache_stable_item(item: &PackedItem) -> bool {
+    match item.kind.as_str() {
+        "rule" | "symbol" | "search" => true,
+        "fact" => !item.content.starts_with("[Stale]"),
+        _ => false,
+    }
+}
+
+fn stable_tier_rank(kind: &str) -> u8 {
+    match kind {
+        "rule" => 0,
+        "fact" => 1,
+        "symbol" => 2,
+        "search" => 3,
+        _ => 4,
+    }
+}
+
+fn volatile_tier_rank(kind: &str) -> u8 {
+    match kind {
+        "question" => 0,
+        "neighbors" => 1,
+        "fact" => 2,
+        "lease" => 3,
+        "session_git" => 4,
+        _ => 5,
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -435,5 +571,28 @@ mod tests {
 
         let tiny = store.compile_context_pack("web", "route_request api", 200).unwrap();
         assert!(tiny.used_tokens <= 200);
+
+        // Verify byte-for-byte KV-cache prefix invariance across volatile lease/session changes.
+        let before = store.compile_context_pack("web", "route_request api", 1500).unwrap();
+        let before_prefix = before
+            .rendered_markdown
+            .split("<!-- VOS_CACHE_BOUNDARY -->")
+            .next()
+            .unwrap()
+            .to_string();
+
+        store
+            .claim_area("web", "src", "agent-kv", 30, Some("touching routes"))
+            .unwrap();
+        store.start_session("web", Some("new volatile session")).unwrap();
+
+        let after = store.compile_context_pack("web", "route_request api", 1500).unwrap();
+        let after_prefix = after
+            .rendered_markdown
+            .split("<!-- VOS_CACHE_BOUNDARY -->")
+            .next()
+            .unwrap();
+        assert_eq!(before_prefix, after_prefix);
+        assert!(after.volatile_tokens > 0);
     }
 }

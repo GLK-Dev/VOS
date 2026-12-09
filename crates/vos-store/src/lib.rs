@@ -17,6 +17,7 @@ mod packer;
 mod insight;
 mod queries;
 mod recovery;
+mod roi;
 mod search;
 mod symbols;
 mod workflow;
@@ -69,6 +70,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0007_cognitive_bus",
         include_str!("../../../migrations/0007_cognitive_bus.sql"),
+    ),
+    (
+        "0008_roi_metrics",
+        include_str!("../../../migrations/0008_roi_metrics.sql"),
     ),
 ];
 

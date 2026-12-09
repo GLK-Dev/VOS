@@ -1684,3 +1684,79 @@ fn cli_pack_calibrate_and_ui_once_work_end_to_end() {
     let ui_val: serde_json::Value = serde_json::from_str(&ui_json).unwrap();
     assert_eq!(ui_val["projects"][0]["project_name"], "packproj");
 }
+
+
+#[test]
+fn cli_v21_prefix_stable_pack_roi_hooks_and_mcp_resources_work() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("vos.db");
+    let proj = dir.path().join("v21proj");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::create_dir_all(proj.join(".git/hooks")).unwrap();
+    fs::write(
+        proj.join("src/cache.rs"),
+        "pub fn kv_prefix(key: &str) -> usize {\n    key.len()\n}\n",
+    )
+    .unwrap();
+    fs::write(proj.join("README.md"), "# V21Proj\nUses `src/cache.rs`.\n").unwrap();
+
+    let init_json = assert_vos_ok(&db, &["init", proj.to_str().unwrap(), "--hooks", "--json"]);
+    let init_val: serde_json::Value = serde_json::from_str(&init_json).unwrap();
+    assert_eq!(init_val["hook_configs"].as_array().unwrap().len(), 3);
+    assert!(proj.join(".claude/settings.json").is_file());
+    assert!(proj.join(".git/hooks/post-commit").is_file());
+
+    let p1 = assert_vos_ok(&db, &["pack", "v21proj", "kv_prefix", "--budget", "1200", "--json"]);
+    let p1_val: serde_json::Value = serde_json::from_str(&p1).unwrap();
+    assert_eq!(p1_val["prefix_stable"], true);
+    let md1 = p1_val["rendered_markdown"].as_str().unwrap().to_string();
+    assert!(md1.contains("<!-- VOS_CACHE_BOUNDARY -->"));
+
+    let roi_json = assert_vos_ok(&db, &["roi", "v21proj", "--json"]);
+    let roi_val: serde_json::Value = serde_json::from_str(&roi_json).unwrap();
+    assert_eq!(roi_val["total_calls"], 1);
+    assert_eq!(roi_val["by_command"][0]["command"], "pack");
+
+    // Verify `vos mcp --profile core` exposes 8 core tools + resources + prompts over stdio.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_vos"))
+        .args(["--db", db.to_str().unwrap(), "mcp", "--profile", "core"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/list"}}"#
+        )
+        .unwrap();
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{{"uri":"vos://project/v21proj/pack"}}}}"#
+        )
+        .unwrap();
+        writeln!(
+            stdin,
+            r#"{{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{{"name":"vos_orient","arguments":{{"project":"v21proj"}}}}}}"#
+        )
+        .unwrap();
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let frames: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(frames.len(), 3);
+    assert_eq!(frames[0]["result"]["tools"].as_array().unwrap().len(), 8);
+    assert!(frames[1]["result"]["contents"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("VOS Context Pack"));
+    assert_eq!(frames[2]["result"]["messages"][0]["role"], "user");
+}

@@ -1352,6 +1352,9 @@ pub struct ContextPack {
     pub token_budget: usize,
     pub used_tokens: usize,
     pub utilization_ratio: f64,
+    pub prefix_stable: bool,
+    pub cache_stable_tokens: usize,
+    pub volatile_tokens: usize,
     pub items_considered: usize,
     pub items_selected: usize,
     pub omitted_count: usize,
@@ -1415,4 +1418,29 @@ pub struct ConstellationPortfolio {
     pub total_stale_facts: usize,
     pub projects: Vec<ConstellationNode>,
     pub calibration: CalibrationReport,
+}
+
+/// Per-command token savings and execution latency breakdown (`vos roi`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RoiCommandStats {
+    pub command: String,
+    pub calls: usize,
+    pub baseline_tokens: usize,
+    pub emitted_tokens: usize,
+    pub saved_tokens: usize,
+    pub avg_latency_ms: f64,
+}
+
+/// Aggregated token-savings & latency ROI telemetry returned by `vos roi`.
+#[derive(Debug, Clone, Serialize)]
+pub struct RoiReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_filter: Option<String>,
+    pub total_calls: usize,
+    pub total_baseline_tokens: usize,
+    pub total_emitted_tokens: usize,
+    pub total_saved_tokens: usize,
+    pub savings_ratio: f64,
+    pub avg_latency_ms: f64,
+    pub by_command: Vec<RoiCommandStats>,
 }

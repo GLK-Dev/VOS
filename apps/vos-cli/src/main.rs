@@ -24,6 +24,21 @@ fn is_compact_json() -> bool {
 use vos_indexer::{IndexOptions, InitOptions, WatchOptions, index_path_with_options, init_project, watch_path_with_options};
 use vos_store::{HandoffInput, SearchFilters, Store, load_benchmark_cases, render_constellation_ascii};
 
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliMcpProfile {
+    Core,
+    Full,
+}
+
+impl From<CliMcpProfile> for vos_mcp::McpProfile {
+    fn from(value: CliMcpProfile) -> Self {
+        match value {
+            CliMcpProfile::Core => Self::Core,
+            CliMcpProfile::Full => Self::Full,
+        }
+    }
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "vos",
@@ -54,7 +69,12 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Run a stateless JSON-RPC 2.0 MCP server over stdin/stdout (exits on EOF).
-    Mcp,
+        /// Run the stateless stdio MCP server (`--profile core` exposes 8 core tools + `vos_discover`).
+    Mcp {
+        /// Tool schema profile exposed during `tools/list` (`full` or `core`).
+        #[arg(long, value_enum, default_value_t = CliMcpProfile::Full)]
+        profile: CliMcpProfile,
+    },
     /// Inspect causal Git history, temporal co-change partners, doc refs, and sessions for a file.
     Archaeology {
         /// Object ID, title, or relative/suffix file path.
@@ -168,6 +188,14 @@ enum Commands {
         /// Output only compiled Markdown prompt (ideal for piping into LLMs or clipboards).
         #[arg(long)]
         raw: bool,
+        /// Disable KV-cache-friendly ordering (place session/Git header at top instead of tail).
+        #[arg(long)]
+        no_prefix_stable: bool,
+    },
+    /// Show observed token savings vs full-corpus baseline and execution latency (`vos roi`).
+    Roi {
+        /// Optional registered project name (omit for global workspace telemetry).
+        project: Option<String>,
     },
     /// Inspect empirical recovery prediction weights and error rates from completed sessions.
     Calibrate {
@@ -227,6 +255,9 @@ enum Commands {
         /// Skip creating .mcp.json and .vscode/mcp.json.
         #[arg(long)]
         no_mcp: bool,
+        /// Scaffold Claude Code hooks (.claude/settings.json) and Git post-commit/post-checkout hooks.
+        #[arg(long)]
+        hooks: bool,
         /// Overwrite existing 'vos' MCP entries or malformed config files.
         #[arg(long)]
         force: bool,
@@ -750,7 +781,7 @@ fn run() -> Result<()> {
 
     let cli = Cli::parse();
     COMPACT_JSON.store(cli.compact, Ordering::Relaxed);
-    let json_errors = cli.json && !matches!(cli.command, Commands::Mcp);
+    let json_errors = cli.json && !matches!(cli.command, Commands::Mcp { .. });
     if let Err(err) = execute_cli(cli) {
         if json_errors {
             let payload = serde_json::json!({ "error": format!("{err:#}") });
@@ -769,7 +800,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
     let experimental = cli.experimental;
     let json = cli.json;
     match cli.command {
-        Commands::Mcp => vos_mcp::serve_stdio(&mut store)?,
+        Commands::Mcp { profile } => vos_mcp::serve_stdio_with_profile(&mut store, profile.into())?,
         Commands::Fact { action } => handle_fact(&mut store, action, json)?,
         Commands::Claim {
             project,
@@ -858,8 +889,14 @@ fn execute_cli(cli: Cli) -> Result<()> {
             goal,
             budget,
             raw,
+            no_prefix_stable,
         } => {
-            let pack = store.compile_context_pack(&project, &goal, budget)?;
+            let pack = store.compile_context_pack_with_options(
+                &project,
+                &goal,
+                budget,
+                !no_prefix_stable,
+            )?;
             if json {
                 return print_json(&pack);
             }
@@ -867,15 +904,38 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 print!("{}", pack.rendered_markdown);
             } else {
                 println!(
-                    "Context Pack `{}` | {}/{} tokens ({:.1}%) | {} item(s) packed ({} omitted)",
+                    "Context Pack `{}` | {}/{} tokens ({:.1}%, stable={}t, volatile={}t) | {} item(s) ({} omitted)",
                     pack.project_name,
                     pack.used_tokens,
                     pack.token_budget,
                     pack.utilization_ratio * 100.0,
+                    pack.cache_stable_tokens,
+                    pack.volatile_tokens,
                     pack.items_selected,
                     pack.omitted_count
                 );
                 println!("{}", pack.rendered_markdown);
+            }
+        }
+        Commands::Roi { project } => {
+            let report = store.roi_report(project.as_deref())?;
+            if json {
+                return print_json(&report);
+            }
+            println!(
+                "VOS Token & Latency ROI ({}): {} call(s) | saved {} / {} tokens ({:.1}%) | avg {:.1}ms",
+                report.project_filter.as_deref().unwrap_or("global"),
+                report.total_calls,
+                report.total_saved_tokens,
+                report.total_baseline_tokens,
+                report.savings_ratio * 100.0,
+                report.avg_latency_ms
+            );
+            for row in &report.by_command {
+                println!(
+                    "  - {:<12} calls:{:>3} | saved:{:>7}t | emitted:{:>6}t | avg {:.1}ms",
+                    row.command, row.calls, row.saved_tokens, row.emitted_tokens, row.avg_latency_ms
+                );
             }
         }
         Commands::Calibrate { project } => {
@@ -1234,6 +1294,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
             description,
             no_index,
             no_mcp,
+            hooks,
             force,
             no_ignore,
         } => {
@@ -1247,6 +1308,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     index: !no_index,
                     no_ignore,
                     setup_mcp: !no_mcp,
+                    install_hooks: hooks,
                     force,
                 },
             )?;
@@ -1255,6 +1317,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 project_created: report.project_created,
                 index_report: report.index_report.as_ref().map(JsonIndexReport::from),
                 mcp_configs: &report.mcp_configs,
+                hook_configs: &report.hook_configs,
             };
             if json {
                 return print_json(&json_report);
@@ -1280,6 +1343,12 @@ fn execute_cli(cli: Cli) -> Result<()> {
             if !report.mcp_configs.is_empty() {
                 println!("MCP setup:");
                 for cfg in &report.mcp_configs {
+                    println!("  - {} [{}]", cfg.path, cfg.status);
+                }
+            }
+            if !report.hook_configs.is_empty() {
+                println!("Hook setup:");
+                for cfg in &report.hook_configs {
                     println!("  - {} [{}]", cfg.path, cfg.status);
                 }
             }
@@ -3627,6 +3696,8 @@ struct JsonInitReport<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     index_report: Option<JsonIndexReport>,
     mcp_configs: &'a [vos_indexer::McpConfigStatus],
+    #[serde(skip_serializing_if = "<[vos_indexer::McpConfigStatus]>::is_empty")]
+    hook_configs: &'a [vos_indexer::McpConfigStatus],
 }
 
 #[derive(serde::Serialize)]

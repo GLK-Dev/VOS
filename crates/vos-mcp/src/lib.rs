@@ -1,5 +1,6 @@
 //! Stateless JSON-RPC 2.0 MCP server for VOS over newline-delimited stdio.
 
+mod resources;
 mod tools;
 
 use std::io::{self, BufRead, Write};
@@ -28,20 +29,43 @@ pub enum McpError {
     UnknownTool(String),
 }
 
-/// Runs the stateless MCP server over process stdin/stdout until EOF.
+/// Controls how many tool schemas `tools/list` exposes upfront (`Full` = all 37, `Core` = 8 + `vos_discover`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum McpProfile {
+    Core,
+    #[default]
+    Full,
+}
+
+/// Runs the stateless MCP server over process stdin/stdout with the full tool profile.
 pub fn serve_stdio(store: &mut Store) -> Result<(), McpError> {
+    serve_stdio_with_profile(store, McpProfile::Full)
+}
+
+/// Runs the stateless MCP server over process stdin/stdout with a chosen `McpProfile`.
+pub fn serve_stdio_with_profile(store: &mut Store, profile: McpProfile) -> Result<(), McpError> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let reader = stdin.lock();
     let mut writer = stdout.lock();
-    serve_reader_writer(store, reader, &mut writer)
+    serve_reader_writer_with_profile(store, reader, &mut writer, profile)
+}
+
+/// Processes newline-delimited JSON-RPC 2.0 frames with the default `Full` profile.
+pub fn serve_reader_writer<R: BufRead, W: Write>(
+    store: &mut Store,
+    reader: R,
+    writer: &mut W,
+) -> Result<(), McpError> {
+    serve_reader_writer_with_profile(store, reader, writer, McpProfile::Full)
 }
 
 /// Processes newline-delimited JSON-RPC 2.0 frames from `reader` and writes responses to `writer`.
-pub fn serve_reader_writer<R: BufRead, W: Write>(
+pub fn serve_reader_writer_with_profile<R: BufRead, W: Write>(
     store: &mut Store,
     mut reader: R,
     writer: &mut W,
+    profile: McpProfile,
 ) -> Result<(), McpError> {
     let mut line = String::new();
     loop {
@@ -56,7 +80,7 @@ pub fn serve_reader_writer<R: BufRead, W: Write>(
         }
 
         let response = match serde_json::from_str::<Value>(trimmed) {
-            Ok(req) => handle_request(store, &req),
+            Ok(req) => handle_request_with_profile(store, &req, profile),
             Err(err) => Some(json_rpc_error(
                 Value::Null,
                 -32700,
@@ -73,8 +97,17 @@ pub fn serve_reader_writer<R: BufRead, W: Write>(
     Ok(())
 }
 
-/// Handles a single JSON-RPC 2.0 request or notification. Returns `None` for notifications.
+/// Handles a single JSON-RPC 2.0 request or notification with the `Full` profile.
 pub fn handle_request(store: &mut Store, req: &Value) -> Option<Value> {
+    handle_request_with_profile(store, req, McpProfile::Full)
+}
+
+/// Handles a single JSON-RPC 2.0 request or notification using `profile`.
+pub fn handle_request_with_profile(
+    store: &mut Store,
+    req: &Value,
+    profile: McpProfile,
+) -> Option<Value> {
     let id = req.get("id").cloned();
     let method = match req.get("method").and_then(Value::as_str) {
         Some(m) => m,
@@ -90,11 +123,27 @@ pub fn handle_request(store: &mut Store, req: &Value) -> Option<Value> {
     match method {
         "initialize" => Some(json_rpc_ok(req_id, build_initialize_result(&params))),
         "ping" => Some(json_rpc_ok(req_id, json!({}))),
-        "tools/list" => Some(json_rpc_ok(
-            req_id,
-            json!({ "tools": tools::tool_definitions() }),
-        )),
+        "tools/list" => {
+            let defs = match profile {
+                McpProfile::Core => tools::core_tool_definitions(),
+                McpProfile::Full => tools::tool_definitions(),
+            };
+            Some(json_rpc_ok(req_id, json!({ "tools": defs })))
+        }
         "tools/call" => Some(handle_tools_call(store, req_id, &params)),
+        "resources/list" => Some(match resources::list_resources(store) {
+            Ok(payload) => json_rpc_ok(req_id, payload),
+            Err(err) => mcp_error_rpc(req_id, err),
+        }),
+        "resources/read" => Some(match resources::read_resource(store, &params) {
+            Ok(payload) => json_rpc_ok(req_id, payload),
+            Err(err) => mcp_error_rpc(req_id, err),
+        }),
+        "prompts/list" => Some(json_rpc_ok(req_id, resources::list_prompts())),
+        "prompts/get" => Some(match resources::get_prompt(store, &params) {
+            Ok(payload) => json_rpc_ok(req_id, payload),
+            Err(err) => mcp_error_rpc(req_id, err),
+        }),
         _ => Some(json_rpc_error(
             req_id,
             -32601,
@@ -113,9 +162,9 @@ fn build_initialize_result(params: &Value) -> Value {
     json!({
         "protocolVersion": client_version,
         "capabilities": {
-            "tools": {
-                "listChanged": false
-            }
+            "tools": { "listChanged": false },
+            "resources": { "subscribe": false, "listChanged": false },
+            "prompts": { "listChanged": false }
         },
         "serverInfo": {
             "name": "vos",
@@ -125,6 +174,13 @@ fn build_initialize_result(params: &Value) -> Value {
     })
 }
 
+
+fn mcp_error_rpc(req_id: Value, err: McpError) -> Value {
+    match err {
+        McpError::InvalidParams(msg) => json_rpc_error(req_id, -32602, &msg),
+        other => json_rpc_error(req_id, -32000, &other.to_string()),
+    }
+}
 fn handle_tools_call(store: &mut Store, req_id: Value, params: &Value) -> Value {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return json_rpc_error(req_id, -32602, "Invalid params: missing tool name");
@@ -362,5 +418,46 @@ mod tests {
         )
         .unwrap();
         assert_eq!(guard_payload["passed"], true);
+
+        let res_list = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 22, "method": "resources/list"
+        })).unwrap();
+        assert!(res_list["result"]["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["uri"] == "vos://project/fullmcp/pack"));
+
+        let res_read = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 23, "method": "resources/read",
+            "params": { "uri": "vos://project/fullmcp/pack" }
+        })).unwrap();
+        assert!(res_read["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("VOS Context Pack"));
+
+        let prm_get = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 24, "method": "prompts/get",
+            "params": { "name": "vos_orient", "arguments": { "project": "fullmcp", "goal": "v" } }
+        })).unwrap();
+        assert_eq!(prm_get["result"]["messages"][0]["role"], "user");
+
+        let core_list = handle_request_with_profile(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 25, "method": "tools/list"
+        }), McpProfile::Core).unwrap();
+        assert_eq!(core_list["result"]["tools"].as_array().unwrap().len(), 8);
+
+        let disc = handle_request_with_profile(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 26, "method": "tools/call",
+            "params": { "name": "vos_discover", "arguments": { "query": "roi" } }
+        }), McpProfile::Core).unwrap();
+        assert_eq!(disc["result"]["isError"], false);
+
+        let roi = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 27, "method": "tools/call",
+            "params": { "name": "vos_roi", "arguments": { "project": "fullmcp" } }
+        })).unwrap();
+        assert_eq!(roi["result"]["isError"], false);
     }
 }

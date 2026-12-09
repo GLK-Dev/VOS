@@ -4,7 +4,7 @@ Stateless stdio **Model Context Protocol (MCP)** server crate for VOS (Velocity 
 
 ## Architecture
 
-- [`src/lib.rs`](src/lib.rs) — newline-delimited JSON-RPC 2.0 loop (`serve_stdio`, `serve_reader_writer`, `handle_request`), supporting `initialize`, `notifications/initialized`, `ping`, `tools/list`, and `tools/call`, exiting cleanly on EOF with zero background daemons.
+- [`src/lib.rs`](src/lib.rs) — newline-delimited JSON-RPC 2.0 loop (`serve_stdio`, `serve_reader_writer`, `handle_request`), supporting `initialize`, `notifications/initialized`, `ping`, `tools/list` (`--profile full|core`), `tools/call`, `resources/list`, `resources/read`, `prompts/list`, and `prompts/get`, exiting cleanly on EOF with zero background daemons.
 - [`src/tools.rs`](src/tools.rs) — JSON Schema tool definitions and deterministic dispatchers into `vos-store`, `vos-indexer`, and `vos-core::compact` (`CompactContinue`, `CompactStatus`, `CompactWhy`, `CompactGraph`, `CompactSearchHit`).
 
 ## Exposed Tools
@@ -44,5 +44,7 @@ Stateless stdio **Model Context Protocol (MCP)** server crate for VOS (Velocity 
 - `vos_pack`
 - `vos_calibrate`
 - `vos_constellation`
+- `vos_roi`
+- `vos_discover`
 
 Launch via `vos mcp` (optionally with `--db <path>` or `VOS_DB`).
