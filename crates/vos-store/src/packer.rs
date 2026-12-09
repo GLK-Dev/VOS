@@ -4,7 +4,10 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use vos_core::compact::compact_path;
-use vos_core::{ContextPack, FactKind, FactStatus, GraphDirection, PackedItem};
+use vos_core::{
+    ContextPack, FactKind, FactStatus, GraphDirection, ObjectKind, PackedItem, SearchHit, SymbolRecord,
+    TaskType, classify_task, extract_trace_anchors,
+};
 
 use crate::{SearchFilters, Store, StoreError, is_relevant_coverage};
 
@@ -42,6 +45,9 @@ impl Store {
         let cont = self.project_continue(project_name)?;
         let root = cont.resume.project.root_path.as_deref();
         let goal_terms = tokenize_goal(clean_goal);
+        // Task-type routing: the goal's shape decides which retrieval route
+        // gets extra value (tests, trace frames, ripple set, docs, RepoMap).
+        let task_type = classify_task(clean_goal);
 
         let mut candidates: Vec<PackedItem> = Vec::new();
         let mut seen_ids = HashSet::new();
@@ -171,8 +177,14 @@ impl Store {
             );
         }
 
-        // 2c. Compact Personalized PageRank RepoMap when budget allows.
-        if budget >= 1000
+        // 2c. Compact Personalized PageRank RepoMap when budget allows. It is
+        //     the primary route for general goals, so the gate is lower there.
+        let (repomap_min_budget, repomap_value) = if task_type == TaskType::General {
+            (600, 90.0)
+        } else {
+            (1000, 76.0)
+        };
+        if budget >= repomap_min_budget
             && let Ok(rm) = self.build_repomap_with_roi(&cont.resume.project.name, Some(clean_goal), (budget / 5).clamp(180, 360), false)
             && !rm.entries.is_empty()
         {
@@ -185,7 +197,7 @@ impl Store {
                 None,
                 "PageRank RepoMap",
                 &rm.rendered_markdown,
-                76.0,
+                repomap_value,
             );
         }
 
@@ -243,53 +255,128 @@ impl Store {
             )
             .unwrap_or_default();
         let goal_term_coverage = search_hits.iter().map(|h| h.term_coverage).fold(0.0_f64, f64::max);
-        let no_relevant_memory = !is_relevant_coverage(goal_term_coverage);
+        let mut no_relevant_memory = !is_relevant_coverage(goal_term_coverage);
+        // Distinct project-relative paths the goal resolved to, most specific first.
+        let mut anchor_paths: Vec<String> = Vec::new();
+
+        // 3b. Stack-trace route: exact frame locations and frame functions.
+        //     A resolved frame is direct evidence, so it lifts abstention.
+        if task_type == TaskType::StackTrace {
+            let anchors = extract_trace_anchors(clean_goal);
+            let active = self
+                .list_active_object_paths(Some(&cont.resume.project.id))
+                .unwrap_or_default();
+            for (idx, (frame_path, line)) in anchors.locations.iter().take(4).enumerate() {
+                let Some(full) = resolve_frame_path(frame_path, &active, root) else {
+                    continue;
+                };
+                let start = line.saturating_sub(12).max(1);
+                let end = line.saturating_add(12);
+                let Some(content) = self
+                    .slice_object(&full, Some(project_name), None, Some(start), Some(end))
+                    .ok()
+                    .and_then(|s| s.content)
+                else {
+                    continue;
+                };
+                let rel = compact_path(&full, root);
+                push_candidate(
+                    &mut candidates,
+                    &mut seen_ids,
+                    &format!("frame:{rel}:{line}"),
+                    "frame",
+                    Some(rel.clone()),
+                    None,
+                    &format!("Trace frame `{rel}:{line}`"),
+                    &format!("// {rel}:{start}..{end} (frame line {line})\n{content}"),
+                    110.0 - (idx as f64) * 6.0,
+                );
+                push_unique(&mut anchor_paths, rel);
+            }
+            for (idx, name) in anchors.symbols.iter().take(4).enumerate() {
+                let Some(sym) = self
+                    .search_symbols(name, Some(project_name), 5)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .find(|s| s.name == *name)
+                else {
+                    continue;
+                };
+                let rel = compact_path(&sym.path, root);
+                let body = self.symbol_slice_body(&sym, project_name, &rel);
+                push_candidate(
+                    &mut candidates,
+                    &mut seen_ids,
+                    &format!("sym:{}:{}", rel, sym.name),
+                    "symbol",
+                    Some(rel.clone()),
+                    Some(sym.name.clone()),
+                    &format!("Frame symbol `{}`", sym.name),
+                    &body,
+                    100.0 - (idx as f64) * 5.0,
+                );
+                push_unique(&mut anchor_paths, rel);
+            }
+            if !anchor_paths.is_empty() {
+                no_relevant_memory = false;
+            }
+        }
 
         // 4. Ranked AST Symbol slices matching goal.
         let sym_hits = self
             .search_symbols(clean_goal, Some(project_name), 10)
             .unwrap_or_default();
-        let mut anchor_path: Option<String> = None;
         for (idx, sym) in sym_hits.into_iter().take(6).enumerate().filter(|_| !no_relevant_memory) {
             let rel = compact_path(&sym.path, root);
-            if anchor_path.is_none() {
-                anchor_path = Some(rel.clone());
-            }
-            let capped_end = sym.end_line.min(sym.start_line.saturating_add(70));
-            let slice_body = self
-                .slice_object(
-                    &sym.path,
-                    Some(project_name),
-                    None,
-                    Some(sym.start_line),
-                    Some(capped_end),
-                )
-                .ok()
-                .and_then(|s| s.content)
-                .unwrap_or_else(|| sym.signature.clone());
-            let body = format!(
-                "// {}:{}..{} ({})\n{}",
-                rel, sym.start_line, sym.end_line, sym.signature, slice_body
-            );
+            let body = self.symbol_slice_body(&sym, project_name, &rel);
             push_candidate(
                 &mut candidates,
                 &mut seen_ids,
                 &format!("sym:{}:{}", rel, sym.name),
                 "symbol",
-                Some(rel),
+                Some(rel.clone()),
                 Some(sym.name.clone()),
                 &format!("Symbol `{}`", sym.name),
                 &body,
                 96.0 - (idx as f64) * 5.0,
             );
+            push_unique(&mut anchor_paths, rel);
         }
 
-        // 5. Ranked FTS5 file/chunk matches (searched above).
-        for (idx, hit) in search_hits.into_iter().take(6).enumerate().filter(|_| !no_relevant_memory) {
-            let rel = compact_path(&hit.path, root);
-            if anchor_path.is_none() {
-                anchor_path = Some(rel.clone());
+        // 5. Ranked FTS5 file/chunk matches (searched above). Doc questions
+        //    boost documentation hits and pull in the best doc matches even
+        //    when code outranks them.
+        let doc_question = task_type == TaskType::DocQuestion;
+        let mut fts_hits: Vec<(f64, SearchHit)> = search_hits
+            .into_iter()
+            .take(6)
+            .enumerate()
+            .map(|(idx, hit)| {
+                let boost = if doc_question && is_doc_hit(&hit) { 20.0 } else { 0.0 };
+                (74.0 - (idx as f64) * 4.0 + boost, hit)
+            })
+            .collect();
+        if doc_question && !no_relevant_memory && !fts_hits.iter().any(|(_, h)| is_doc_hit(h)) {
+            let doc_hits = self
+                .search_with_filters(
+                    Some(clean_goal),
+                    SearchFilters {
+                        project: Some(project_name),
+                        kind: Some(ObjectKind::Doc),
+                        limit: 3,
+                        ..SearchFilters::default()
+                    },
+                )
+                .unwrap_or_default();
+            for (idx, hit) in doc_hits.into_iter().enumerate() {
+                if is_relevant_coverage(hit.term_coverage) {
+                    fts_hits.push((86.0 - (idx as f64) * 4.0, hit));
+                }
             }
+        }
+        for (value, hit) in fts_hits.into_iter().filter(|_| !no_relevant_memory) {
+            let rel = compact_path(&hit.path, root);
+            push_unique(&mut anchor_paths, rel.clone());
             let body = format!("Path: `{rel}`\nExcerpt: {}", hit.snippet);
             push_candidate(
                 &mut candidates,
@@ -300,8 +387,51 @@ impl Store {
                 None,
                 &format!("Match `{rel}`"),
                 &body,
-                74.0 - (idx as f64) * 4.0,
+                value,
             );
+        }
+
+        // 5b. Affected tests: the main route for test lookups, part of the
+        //     ripple set for edits and the re-run list for stack traces.
+        let tests_value = match task_type {
+            TaskType::TestLookup => Some(118.0),
+            TaskType::Edit => Some(80.0),
+            TaskType::StackTrace => Some(66.0),
+            TaskType::DocQuestion | TaskType::General => None,
+        };
+        if let Some(value) = tests_value
+            && (!anchor_paths.is_empty() || task_type == TaskType::TestLookup)
+        {
+            let targets: Vec<String> = anchor_paths.iter().take(3).cloned().collect();
+            if let Ok(report) = self.affected_tests(project_name, &targets)
+                && !report.affected_tests.is_empty()
+            {
+                let mut lines: Vec<String> = report
+                    .affected_tests
+                    .iter()
+                    .take(10)
+                    .map(|t| format!("- `{}` (distance {}: {})", t.path, t.distance, t.reason))
+                    .collect();
+                for cmd in report.suggested_commands.iter().take(3) {
+                    lines.push(format!("Run: `{cmd}`"));
+                }
+                let (id, scope) = if targets.is_empty() {
+                    ("affected_tests:git", "changed files".to_string())
+                } else {
+                    ("affected_tests:goal", targets.join(", "))
+                };
+                push_candidate(
+                    &mut candidates,
+                    &mut seen_ids,
+                    id,
+                    "tests",
+                    None,
+                    None,
+                    &format!("Affected Tests ({scope})"),
+                    &lines.join("\n"),
+                    value,
+                );
+            }
         }
 
         // 6. Open Questions tied to goal or project.
@@ -330,8 +460,14 @@ impl Store {
             );
         }
 
-        // 7. 1-hop Graph & Co-Change neighbors for primary hit.
-        if let Some(target) = anchor_path
+        // 7. 1-hop Graph & Co-Change neighbors for primary hit: the ripple
+        //    set, weighted up for edits and stack traces.
+        let neighbors_value = match task_type {
+            TaskType::Edit => 84.0,
+            TaskType::StackTrace => 70.0,
+            _ => 56.0,
+        };
+        if let Some(target) = anchor_paths.first().cloned()
             && let Ok(details) = self.show_object_scoped(&target, Some(project_name))
         {
             let mut nlines = Vec::new();
@@ -360,7 +496,7 @@ impl Store {
                     None,
                     &format!("Neighbors of `{target}`"),
                     &nlines.join("\n"),
-                    56.0,
+                    neighbors_value,
                 );
             }
         }
@@ -446,8 +582,8 @@ impl Store {
                 "rule" => 2,
                 "fact" => 3,
                 "question" => 4,
-                "symbol" => 5,
-                "search" => 6,
+                "frame" | "symbol" => 5,
+                "search" | "tests" => 6,
                 _ => 7,
             });
             volatile_tokens = used_tokens.saturating_sub(cache_stable_tokens);
@@ -473,7 +609,10 @@ impl Store {
             abstain_note
         };
         let md = if prefix_stable {
-            let mut out = format!("# VOS Context Pack: `{}`\nGoal: {}\n{abstain_note}", cont.resume.project.name, clean_goal);
+            let mut out = format!(
+                "# VOS Context Pack: `{}`\nGoal: {}\nTask: {task_type}\n{abstain_note}",
+                cont.resume.project.name, clean_goal
+            );
             let mut emitted_boundary = false;
             for item in &selected {
                 if !is_cache_stable_item(item) && !emitted_boundary {
@@ -491,7 +630,7 @@ impl Store {
             out
         } else {
             let mut out = format!(
-                "# VOS Context Pack: `{}`\nGoal: {}\n{abstain_note}Budget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
+                "# VOS Context Pack: `{}`\nGoal: {}\nTask: {task_type}\n{abstain_note}Budget: {} / {} tokens ({} item(s) packed, {} omitted)\n",
                 cont.resume.project.name, clean_goal, used_tokens, budget, items_selected, omitted_count
             );
             for item in &selected {
@@ -507,6 +646,7 @@ impl Store {
         Ok(ContextPack {
             project_name: cont.resume.project.name,
             goal: clean_goal.to_string(),
+            task_type,
             token_budget: budget,
             used_tokens,
             utilization_ratio,
@@ -522,6 +662,62 @@ impl Store {
             items: selected,
             rendered_markdown: md,
         })
+    }
+}
+
+impl Store {
+    /// Source slice for a symbol (capped at 70 lines), falling back to its signature.
+    fn symbol_slice_body(&self, sym: &SymbolRecord, project_name: &str, rel: &str) -> String {
+        let capped_end = sym.end_line.min(sym.start_line.saturating_add(70));
+        let slice_body = self
+            .slice_object(&sym.path, Some(project_name), None, Some(sym.start_line), Some(capped_end))
+            .ok()
+            .and_then(|s| s.content)
+            .unwrap_or_else(|| sym.signature.clone());
+        format!(
+            "// {}:{}..{} ({})\n{}",
+            rel, sym.start_line, sym.end_line, sym.signature, slice_body
+        )
+    }
+}
+
+fn push_unique(paths: &mut Vec<String>, path: String) {
+    if !paths.contains(&path) {
+        paths.push(path);
+    }
+}
+
+fn is_doc_hit(hit: &SearchHit) -> bool {
+    hit.kind == ObjectKind::Doc || {
+        let lower = hit.path.to_lowercase();
+        [".md", ".mdx", ".rst", ".adoc", ".txt"].iter().any(|ext| lower.ends_with(ext))
+    }
+}
+
+/// Maps a trace path (absolute, project-relative or crate-relative such as
+/// `src/lib.rs`) to the stored path of an indexed object. A suffix match
+/// must be unambiguous.
+fn resolve_frame_path(
+    frame_path: &str,
+    active: &[crate::graph::ActiveObjectRef],
+    root: Option<&str>,
+) -> Option<String> {
+    let want = frame_path.replace('\\', "/").trim_start_matches("./").to_lowercase();
+    let suffix = format!("/{want}");
+    let mut suffix_hits = Vec::new();
+    for obj in active {
+        let full = obj.path.replace('\\', "/").to_lowercase();
+        let rel = compact_path(&obj.path, root).replace('\\', "/").to_lowercase();
+        if full == want || rel == want {
+            return Some(obj.path.clone());
+        }
+        if full.ends_with(&suffix) {
+            suffix_hits.push(&obj.path);
+        }
+    }
+    match suffix_hits.as_slice() {
+        [only] => Some((*only).clone()),
+        _ => None,
     }
 }
 
@@ -574,7 +770,9 @@ fn term_overlap_score(haystack: &str, terms: &[String]) -> f64 {
 
 fn is_cache_stable_item(item: &PackedItem) -> bool {
     match item.kind.as_str() {
-        "rule" | "symbol" | "search" => true,
+        "rule" | "frame" | "symbol" | "search" => true,
+        // Goal-anchored test lists are deterministic; the git fallback is not.
+        "tests" => item.id != "affected_tests:git",
         "fact" | "friction" | "repomap" => !item.content.starts_with("[Stale]"),
         _ => false,
     }
@@ -586,9 +784,11 @@ fn stable_tier_rank(kind: &str) -> u8 {
         "friction" => 1,
         "fact" => 2,
         "repomap" => 3,
-        "symbol" => 4,
-        "search" => 5,
-        _ => 6,
+        "frame" => 4,
+        "symbol" => 5,
+        "search" => 6,
+        "tests" => 7,
+        _ => 8,
     }
 }
 
@@ -599,7 +799,8 @@ fn volatile_tier_rank(kind: &str) -> u8 {
         "fact" => 2,
         "lease" => 3,
         "session_git" => 4,
-        _ => 5,
+        "tests" => 5,
+        _ => 6,
     }
 }
 #[cfg(test)]
@@ -706,5 +907,90 @@ mod tests {
         let opened = store.compile_context_pack("web", "route_request api", 1500).unwrap();
         assert_eq!(opened.unverified_facts, 0);
         assert!(opened.items.iter().any(|i| i.id == format!("fact:{}", proposed.id)));
+    }
+
+    #[test]
+    fn task_routing_picks_frames_tests_and_docs() {
+        let tmp = TempDir::new().unwrap();
+        let root = vos_core::util::canonicalize_path(tmp.path()).unwrap();
+        let base = std::path::Path::new(&root);
+        std::fs::create_dir_all(base.join("src")).unwrap();
+        std::fs::create_dir_all(base.join("tests")).unwrap();
+        std::fs::write(base.join("Cargo.toml"), "[package]\nname = \"web\"\nversion = \"0.1.0\"\n").unwrap();
+        let files = [
+            (
+                "src/router.rs",
+                ObjectKind::Code,
+                "pub fn route_request(path: &str) -> bool {\n    path.starts_with(\"/api\")\n}\n",
+            ),
+            (
+                "tests/router_test.rs",
+                ObjectKind::Code,
+                "#[test]\nfn api_paths_route() {\n    assert!(web::route_request(\"/api/x\"));\n}\n",
+            ),
+            (
+                "README.md",
+                ObjectKind::Doc,
+                "# Routing guide\nThe dispatcher sends every /api path through route_request.\n",
+            ),
+        ];
+
+        let mut store = Store::open_in_memory().unwrap();
+        let proj = store.create_project("web", Some(base), None).unwrap();
+        let mut batch = store.begin_index_batch().unwrap();
+        for (i, (rel, kind, body)) in files.iter().enumerate() {
+            let full = base.join(rel);
+            std::fs::write(&full, body).unwrap();
+            let outcome = batch
+                .upsert_object(UpsertObjectInput {
+                    project_id: Some(proj.id.clone()),
+                    path: full.to_string_lossy().into_owned(),
+                    kind: *kind,
+                    title: rel.to_string(),
+                    summary: None,
+                    content_hash: format!("h{i}"),
+                    size_bytes: body.len() as i64,
+                    modified_at: 100,
+                    is_noise: false,
+                    chunks: vec![body.to_string()],
+                })
+                .unwrap();
+            if *rel == "src/router.rs" {
+                batch
+                    .sync_symbols(
+                        outcome.object_id(),
+                        &[SymbolInput {
+                            name: "route_request".into(),
+                            kind: SymbolKind::Fn,
+                            signature: "pub fn route_request(path: &str) -> bool".into(),
+                            start_line: 1,
+                            end_line: 3,
+                        }],
+                        true,
+                    )
+                    .unwrap();
+            }
+        }
+        batch.commit().unwrap();
+
+        let trace = "thread 'main' panicked at src/router.rs:2:5:\nindex out of bounds";
+        let pack = store.compile_context_pack("web", trace, 2000).unwrap();
+        assert_eq!(pack.task_type, TaskType::StackTrace);
+        assert!(pack.items.iter().any(|i| i.kind == "frame" && i.id.contains("router.rs:2")));
+        assert!(!pack.no_relevant_memory);
+        assert!(pack.rendered_markdown.contains("Task: stack_trace"));
+
+        let tests = store
+            .compile_context_pack("web", "which tests cover route_request", 2000)
+            .unwrap();
+        assert_eq!(tests.task_type, TaskType::TestLookup);
+        let item = tests.items.iter().find(|i| i.kind == "tests").unwrap();
+        assert!(item.content.contains("tests/router_test.rs"));
+
+        let doc = store
+            .compile_context_pack("web", "explain the dispatcher api path", 2000)
+            .unwrap();
+        assert_eq!(doc.task_type, TaskType::DocQuestion);
+        assert!(doc.items.iter().any(|i| i.path.as_deref().is_some_and(|p| p.ends_with("README.md"))));
     }
 }

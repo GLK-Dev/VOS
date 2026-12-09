@@ -145,6 +145,11 @@ mandatory daemons, no LLM calls inside the core.
    (`SKILL.md`).
 5. **Task-type routing**: test lookup → `affected-tests`; stack trace → symbol and FTS; edit →
    ripple set; doc question → FTS doc boost; otherwise RepoMap.
+   **Done (2026-12-09):** `vos_core::task_route::classify_task` uses keywords and goal shape, with
+   no model calls. Stack traces get `frame` slices around each resolved `path:line` plus exact
+   frame-symbol matches; test lookups get an affected-tests item; edits weight ripple neighbors
+   higher; doc questions boost doc hits; only general goals get the cheaper RepoMap. Not yet
+   measured on the paired bench.
 
 ### Phase D: v3.4 "Structural Speed" (≈3 weeks)
 

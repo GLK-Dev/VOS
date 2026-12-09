@@ -37,6 +37,15 @@ Search ranking (symbol-aware scoring, `crates/vos-store/src/search.rs`):
 - **Relative score floor:** Query results drop hits scoring below 25% of the top hit (the top hit is always kept; nothing is dropped when the top score is not positive). Measured on 2026-12-09, gold F1@5 rose from 0.376 to **0.624** (baseline 0.396), MRR stayed at 1.000, and recall@5 and yield went from 1.000 to 0.967 because `ledger-compaction` loses its weakly scored second gold file. The CI threshold `min_f1` was raised from 0.35 to 0.55. The live suite is unchanged (Top-5 43/45, MRR 0.778, cross-project recall 5/6) while returning 234 hits instead of 250.
 - **Plain-word symbol names:** The symbol boost also applies to short queries when every content term (3+ characters, not a stopword) of a multi-term query lands in one defined symbol, so `active area` reaches `compute_active_areas` / `ActiveArea`. Measured on 2026-12-09: gold unchanged (MRR 1.000, F1@5 0.624); live Top-5 rose from 43/45 to **44/45** and MRR from 0.778 to 0.780. The remaining miss, `clippy`, is left as is: its expected `deny.toml` never mentions clippy, and the files ranked above `CONTRIBUTING.md` (audit reports, `scripts/test_all.ps1`) discuss clippy more often.
 
+Phase C (`v3.3`) task routing:
+
+- **Task-type classification (`vos_core::task_route`):** each pack goal is classified, deterministically and without model calls, as `test_lookup`, `stack_trace`, `edit`, `doc_question` or `general`. `ContextPack.task_type` reports it, and the pack markdown prints a `Task:` line.
+- **Stack traces:** `path:line[:col]` locations (Rust panics and backtraces, Python `File "x", line N`, compiler errors) are resolved to indexed files, including crate-relative and absolute paths when the suffix match is unambiguous. Each resolved frame contributes a `frame` item: 25 lines of source around the reported line. Frame function names are matched to indexed symbols. A resolved frame lifts abstention, because the trace is the relevance evidence.
+- **Test lookups and edits:** a `tests` item lists affected tests for the goal's anchor files, with distance, reason and suggested run commands. Its value depends on the task: highest for test lookups, middle for edits, lower for stack traces. With no anchors, test lookups fall back to the dirty or recent files (`affected_tests:git`, kept out of the cache-stable prefix).
+- **Doc questions:** documentation hits get a +20 value boost, and when goal search finds no doc, a doc-only search adds up to three relevant ones.
+- **Edits:** ripple neighbors of the first anchor are valued higher (84, against 56 for general goals).
+- **General goals:** the RepoMap is included from a 600-token pack budget at value 90. Other task types need a 1000-token budget and value it at 76, which leaves the budget to their own route.
+
 Phase C (`v3.3`) verification gate:
 
 - **Facts are now proposed → active → stale:** migration `0011_fact_verification` adds `facts.verification_evidence`. `FactStatus::Proposed` is new, and `ProjectFact` gains an optional `evidence` field that sync export and import carry along.

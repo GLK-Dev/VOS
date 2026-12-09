@@ -1473,6 +1473,8 @@ pub struct PackedItem {
 pub struct ContextPack {
     pub project_name: String,
     pub goal: String,
+    /// Deterministic goal classification that chose the retrieval route.
+    pub task_type: crate::task_route::TaskType,
     pub token_budget: usize,
     pub used_tokens: usize,
     pub utilization_ratio: f64,

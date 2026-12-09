@@ -518,7 +518,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_pack",
-            "description": "Compile a deterministic KV-cache-stable value-per-token context pack strictly within `budget` tokens. Sets `no_relevant_memory: true` (and omits goal-ranked code) when nothing indexed is relevant to the goal.",
+            "description": "Compile a deterministic KV-cache-stable value-per-token context pack strictly within `budget` tokens. Sets `no_relevant_memory: true` (and omits goal-ranked code) when nothing indexed is relevant to the goal. Reports `task_type` (test_lookup, stack_trace, edit, doc_question, general), which routes the budget: affected tests, stack-frame slices, ripple neighbors, docs or the RepoMap.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
