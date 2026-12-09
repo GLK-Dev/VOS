@@ -19,13 +19,13 @@ projects:
 k: 5
 budget_tokens: 4000
 
-# Measured 2026-12-09: VOS MRR 0.789, F1@5 0.376, budgeted yield 1.000.
-# The lexical baseline scored MRR 0.933 / F1@5 0.396 on the same cases:
-# VOS currently ranks overview docs (README, architecture) above the
-# implementing file for 5 of 15 queries. Yield is saturated because the
-# corpora are small enough to fit the 4000-token budget.
+# Measured 2026-12-09 (after symbol-aware ranking): VOS MRR 1.000,
+# F1@5 0.376, budgeted yield 1.000. The lexical baseline scored MRR 0.933 /
+# F1@5 0.396 on the same cases. F1@5 trails because VOS always fills five
+# slots while most cases have one or two gold files. Yield is saturated
+# because the corpora are small enough to fit the 4000-token budget.
 thresholds:
-  min_mrr: 0.75
+  min_mrr: 0.95
   min_f1: 0.35
   min_yield: 0.95
 

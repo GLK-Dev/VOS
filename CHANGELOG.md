@@ -29,6 +29,12 @@ Phase B (`v3.2`) proof harness:
 - **CI workflow (`.github/workflows/ci.yml`):** clippy and tests on Ubuntu and Windows, plus a gold-suite regression job.
 - **Results page (`website/results.html`, EN/RU):** gold, live, recovery-calibration and agent-outcome sections. Every number comes with its reproduction command, negative results included. It states plainly that no paired ON/OFF agent-outcome runs have been published yet.
 
+Search ranking (symbol-aware scoring, `crates/vos-store/src/search.rs`):
+
+- **Defining code outranks overview docs on specific queries:** A Code candidate whose indexed symbols match the query (`srgb_to_linear` → `srgb`, `linear`) gets +5 per matching term, capped at +15. The boost applies only to specific queries (four or more content terms) or to identifier-shaped queries (`_` or `::`), so short concept queries such as `database` keep ranking their documentation first.
+- **Identifier-aware term matching:** Title, path and symbol tokens are split on snake_case, camelCase and path separators. Partial matches use a conservative stem rule (plural or common prefix of five or more characters), function words are ignored, and terms shorter than three characters no longer match inside longer title words.
+- **Measured on 2026-12-09:** The gold suite went from VOS MRR 0.789 to **1.000** (lexical baseline 0.933). All 15 queries now rank the implementing file first, and the CI threshold `min_mrr` was raised from 0.75 to 0.95. F1@5 is unchanged at 0.376 (baseline 0.396), because VOS always fills five slots while most cases have one or two gold files. The live suite moved from MRR 0.763 to 0.778, with Top-5 still 43/45; the two misses (`clippy`, `active area`) remain.
+
 ## [3.0.0] - 2026-12-09
 
 Sprint D (`v3.0`) Streamable HTTP MCP Transport, Constellation HUD 2.0, Zero-Friction Distribution & Website/Wiki 3.0:

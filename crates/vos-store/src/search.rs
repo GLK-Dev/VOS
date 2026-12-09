@@ -37,6 +37,15 @@ const NOISE_PENALTY: f64 = -10.0;
 const INTERNAL_ARTIFACT_PENALTY: f64 = -20.0;
 /// Penalty applied to bulk media/binary/other assets unless --kind targets them.
 const NON_WORK_ASSET_PENALTY: f64 = -40.0;
+/// Score bonus per distinct query term named by a symbol the file defines
+/// (e.g. `srgb_to_linear` for "convert srgb to linear gamma").
+const SYMBOL_TERM_BOOST: f64 = 5.0;
+/// Cap on the cumulative symbol-definition bonus.
+const SYMBOL_MAX_BOOST: f64 = 15.0;
+/// Queries with at least this many content terms are specific: they describe
+/// a concrete behaviour, so overview documents get no blanket concept boost
+/// and must win on their own lexical evidence.
+const SPECIFIC_QUERY_MIN_TERMS: usize = 4;
 /// Minimum non-noise Stage 1 (AND) hits before triggering Stage 2 (OR) fallback.
 const STAGE2_FALLBACK_MIN_HITS: usize = 3;
 
@@ -81,6 +90,8 @@ struct SearchCandidate {
     best_chunk_bm25: Option<f64>,
     object_bm25: Option<f64>,
     observed_text_lower: String,
+    /// Lowercased identifier tokens from symbols the object defines.
+    symbol_tokens: HashSet<String>,
 }
 
 impl SearchCandidate {
@@ -116,6 +127,7 @@ impl SearchCandidate {
             best_chunk_bm25: None,
             object_bm25: None,
             observed_text_lower: String::new(),
+            symbol_tokens: HashSet::new(),
         }
     }
 }
@@ -274,6 +286,8 @@ impl Store {
             &mut merged,
         )?;
 
+        self.attach_symbol_tokens(&mut merged)?;
+
         let mut hits: Vec<SearchHit> = merged
             .into_values()
             .map(|mut cand| {
@@ -295,6 +309,27 @@ impl Store {
         hits.sort_by(|a, b| b.score.total_cmp(&a.score));
         hits.truncate(requested_limit);
         Ok(hits)
+    }
+
+    /// Loads identifier tokens of the symbols each candidate defines, so the
+    /// scorer can prefer the file that implements what the query names.
+    fn attach_symbol_tokens(
+        &self,
+        merged: &mut HashMap<String, SearchCandidate>,
+    ) -> Result<(), StoreError> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT name FROM symbols WHERE object_id = ?1")?;
+        for (object_id, cand) in merged.iter_mut() {
+            if !matches!(cand.hit.kind, ObjectKind::Code) {
+                continue;
+            }
+            let names = stmt.query_map(params![object_id], |row| row.get::<_, String>(0))?;
+            for name in names {
+                cand.symbol_tokens.extend(identifier_tokens(&name?));
+            }
+        }
+        Ok(())
     }
 
     /// Lists all active tags with object counts, optionally filtered by project.
@@ -767,20 +802,32 @@ fn score_search_candidate(
         .map(str::to_lowercase)
         .unwrap_or_default();
     let path_lower = cand.hit.path.to_lowercase();
+    // Title and path matches are judged on whole identifier tokens so that a
+    // short term such as "line" does not match inside "pipeline".
+    let title_tokens = identifier_tokens(&cand.hit.title);
+    let path_tokens = identifier_tokens(&cand.hit.path);
 
     let mut exact_title_hit = false;
     let mut partial_title_hit = false;
     let mut path_hit = false;
     let mut matched_terms = HashSet::new();
+    let mut symbol_terms = 0usize;
 
     for term in query_terms {
-        if title_lower == *term || stem_lower == *term || stem_lower.trim_start_matches('.') == *term {
+        let content_term = term.len() >= 3 && !is_query_stopword(term);
+        if title_lower == *term
+            || stem_lower == *term
+            || stem_lower.trim_start_matches('.') == *term
+        {
             exact_title_hit = true;
-        } else if term.len() >= 3 && title_lower.contains(term) {
+        } else if content_term && title_tokens.iter().any(|t| terms_share_stem(t, term)) {
             partial_title_hit = true;
         }
-        if term.len() >= 3 && path_lower.contains(term) {
+        if content_term && path_tokens.iter().any(|t| terms_share_stem(t, term)) {
             path_hit = true;
+        }
+        if content_term && cand.symbol_tokens.iter().any(|t| terms_share_stem(t, term)) {
+            symbol_terms += 1;
         }
         if title_lower.contains(term)
             || path_lower.contains(term)
@@ -830,7 +877,25 @@ fn score_search_candidate(
         }
     }
 
-    if intent == QueryIntent::Concept && is_concept_document(&cand.hit.path, &cand.hit.title) {
+    let broad_query =
+        query_terms.iter().filter(|t| !is_query_stopword(t)).count() < SPECIFIC_QUERY_MIN_TERMS;
+    // A matching definition only says something when the query describes
+    // behaviour in detail or spells an identifier; for broad topic queries
+    // almost every large file defines a symbol that shares one word with it.
+    let identifier_query = query_terms
+        .iter()
+        .any(|t| t.contains('_') || t.contains("::"));
+    if symbol_terms > 0 && (!broad_query || identifier_query) {
+        signals.push(SearchSignal {
+            label: format!("defines matching symbol ({symbol_terms} terms)"),
+            delta: (symbol_terms as f64 * SYMBOL_TERM_BOOST).min(SYMBOL_MAX_BOOST),
+        });
+    }
+
+    if intent == QueryIntent::Concept
+        && broad_query
+        && is_concept_document(&cand.hit.path, &cand.hit.title)
+    {
         signals.push(SearchSignal {
             label: "concept document boost".to_string(),
             delta: CONCEPT_DOC_BASE_BOOST * 2.5,
@@ -890,6 +955,103 @@ fn score_search_candidate(
 
     let total: f64 = signals.iter().map(|s| s.delta).sum();
     (total, signals)
+}
+
+/// Function words that carry no retrieval signal on their own.
+fn is_query_stopword(term: &str) -> bool {
+    matches!(
+        term,
+        "a" | "an"
+            | "and"
+            | "or"
+            | "the"
+            | "to"
+            | "of"
+            | "in"
+            | "on"
+            | "for"
+            | "from"
+            | "with"
+            | "by"
+            | "at"
+            | "as"
+            | "is"
+            | "are"
+            | "be"
+            | "it"
+            | "its"
+            | "them"
+            | "this"
+            | "that"
+            | "when"
+            | "where"
+            | "which"
+            | "what"
+            | "how"
+            | "why"
+            | "does"
+            | "do"
+            | "before"
+            | "after"
+    )
+}
+
+/// Splits an identifier, file name or path into lowercase tokens on
+/// non-alphanumeric boundaries and camelCase humps. The unsplit lowercase
+/// part is kept too, so `WriteAheadLog` yields `write`, `ahead`, `log` and
+/// `writeaheadlog`.
+fn identifier_tokens(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for part in raw.split(|c: char| !c.is_alphanumeric()) {
+        if part.is_empty() {
+            continue;
+        }
+        let mut current = String::new();
+        let mut prev_lower = false;
+        for ch in part.chars() {
+            if ch.is_uppercase() && prev_lower && !current.is_empty() {
+                out.push(std::mem::take(&mut current));
+            }
+            prev_lower = ch.is_lowercase() || ch.is_ascii_digit();
+            current.extend(ch.to_lowercase());
+        }
+        if !current.is_empty() {
+            out.push(current);
+        }
+        let whole = part.to_lowercase();
+        if out.last() != Some(&whole) {
+            out.push(whole);
+        }
+    }
+    out.retain(|t| t.len() >= 2);
+    out
+}
+
+/// Conservative morphological match between a document token and a query
+/// term: equality, a plural suffix, or a shared prefix of at least five
+/// characters that covers all but the last three characters of the shorter
+/// word (`resize`/`resizing`, `convert`/`conversion`).
+fn terms_share_stem(token: &str, term: &str) -> bool {
+    if token == term {
+        return true;
+    }
+    let (short, long) = if token.len() <= term.len() {
+        (token, term)
+    } else {
+        (term, token)
+    };
+    if let Some(rest) = long.strip_prefix(short)
+        && (rest == "s" || rest == "es")
+    {
+        return true;
+    }
+    let common = short
+        .chars()
+        .zip(long.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let short_len = short.chars().count();
+    common >= 5 && common + 3 >= short_len
 }
 
 fn contains_phrase(haystack_lower: &str, phrase_lower: &str) -> bool {
@@ -1394,5 +1556,138 @@ mod tests {
             )
             .unwrap();
         assert_eq!(media_hits[0].path, "design/icons/database.svg");
+    }
+
+    #[test]
+    fn identifier_tokens_split_snake_camel_and_paths() {
+        assert_eq!(
+            identifier_tokens("srgb_to_linear"),
+            vec!["srgb".to_string(), "to".to_string(), "linear".to_string()]
+        );
+        let camel = identifier_tokens("WriteAheadLog");
+        assert!(camel.contains(&"write".to_string()));
+        assert!(camel.contains(&"ahead".to_string()));
+        assert!(camel.contains(&"log".to_string()));
+        assert!(camel.contains(&"writeaheadlog".to_string()));
+        let path = identifier_tokens("docs/pipeline.md");
+        assert!(path.contains(&"pipeline".to_string()));
+        assert!(!path.contains(&"line".to_string()));
+    }
+
+    #[test]
+    fn terms_share_stem_is_conservative() {
+        assert!(terms_share_stem("resize", "resizing"));
+        assert!(terms_share_stem("segments", "segment"));
+        assert!(terms_share_stem("merge", "merge"));
+        assert!(!terms_share_stem("pipeline", "line"));
+        assert!(!terms_share_stem("token", "tokio"));
+        assert!(!terms_share_stem("config", "conflict"));
+    }
+
+    #[test]
+    fn defining_code_outranks_readme_on_specific_query() {
+        let mut store = Store::open_in_memory().unwrap();
+        let proj = store.create_project("demo", None, None).unwrap();
+
+        let mut batch = store.begin_index_batch().unwrap();
+        batch
+            .upsert_object(UpsertObjectInput {
+                project_id: Some(proj.id.clone()),
+                path: "/repo/README.md".to_string(),
+                kind: ObjectKind::Note,
+                title: "README.md".to_string(),
+                summary: Some("Demo image pipeline".to_string()),
+                content_hash: "r1".to_string(),
+                size_bytes: 200,
+                modified_at: 1000,
+                is_noise: false,
+                chunks: vec![
+                    "Frames are converted from sRGB to linear light before resizing.".to_string(),
+                ],
+            })
+            .unwrap();
+        let color_id = match batch
+            .upsert_object(UpsertObjectInput {
+                project_id: Some(proj.id.clone()),
+                path: "/repo/src/color.py".to_string(),
+                kind: ObjectKind::Code,
+                title: "color.py".to_string(),
+                summary: None,
+                content_hash: "c1".to_string(),
+                size_bytes: 120,
+                modified_at: 1000,
+                is_noise: false,
+                chunks: vec!["def srgb_to_linear(frame): convert sRGB light".to_string()],
+            })
+            .unwrap()
+        {
+            crate::UpsertOutcome::Added(id)
+            | crate::UpsertOutcome::Modified(id)
+            | crate::UpsertOutcome::Restored(id)
+            | crate::UpsertOutcome::Unchanged(id) => id,
+        };
+        batch
+            .sync_symbols(
+                &color_id,
+                &[vos_core::SymbolInput {
+                    name: "srgb_to_linear".to_string(),
+                    kind: vos_core::SymbolKind::Fn,
+                    signature: "def srgb_to_linear(frame)".to_string(),
+                    start_line: 1,
+                    end_line: 1,
+                }],
+                true,
+            )
+            .unwrap();
+        batch.commit().unwrap();
+
+        let hits = store
+            .search("convert srgb to linear light frames", Some("demo"), 5)
+            .unwrap();
+        assert_eq!(hits[0].title, "color.py");
+        assert!(
+            hits[0]
+                .signals
+                .iter()
+                .any(|s| s.label.starts_with("defines matching symbol"))
+        );
+        let readme = hits.iter().find(|h| h.title == "README.md").unwrap();
+        assert!(
+            !readme
+                .signals
+                .iter()
+                .any(|s| s.label == "concept document boost")
+        );
+    }
+
+    #[test]
+    fn short_term_does_not_match_inside_longer_title_word() {
+        let mut store = Store::open_in_memory().unwrap();
+        let proj = store.create_project("demo", None, None).unwrap();
+        let mut batch = store.begin_index_batch().unwrap();
+        batch
+            .upsert_object(UpsertObjectInput {
+                project_id: Some(proj.id.clone()),
+                path: "/repo/docs/pipeline.md".to_string(),
+                kind: ObjectKind::Note,
+                title: "pipeline.md".to_string(),
+                summary: None,
+                content_hash: "p1".to_string(),
+                size_bytes: 100,
+                modified_at: 1000,
+                is_noise: false,
+                chunks: vec!["Command line flags are parsed elsewhere.".to_string()],
+            })
+            .unwrap();
+        batch.commit().unwrap();
+
+        let hits = store.search("line", Some("demo"), 5).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(
+            !hits[0]
+                .signals
+                .iter()
+                .any(|s| s.label.contains("title") || s.label.contains("path"))
+        );
     }
 }

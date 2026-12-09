@@ -65,21 +65,21 @@
           <tbody>
             <tr>
               <td class="vos-col">VOS 3.0</td>
-              <td class="vos-col">0.789</td>
+              <td class="vos-col"><strong>1.000</strong></td>
               <td class="vos-col">0.376</td>
               <td class="vos-col">1.000</td>
               <td class="vos-col">1.000</td>
             </tr>
             <tr>
               <td data-en="Lexical baseline (term overlap)" data-ru="Лексический baseline (пересечение термов)">Lexical baseline (term overlap)</td>
-              <td><strong>0.933</strong></td>
+              <td>0.933</td>
               <td><strong>0.396</strong></td>
               <td>1.000</td>
               <td>1.000</td>
             </tr>
             <tr>
               <td data-en="CI thresholds" data-ru="Пороги CI">CI thresholds</td>
-              <td>&ge; 0.75</td>
+              <td>&ge; 0.95</td>
               <td>&ge; 0.35</td>
               <td>&mdash;</td>
               <td>&ge; 0.95</td>
@@ -87,8 +87,8 @@
           </tbody>
         </table>
       </div>
-      <p><strong data-en="Negative result:" data-ru="Отрицательный результат:">Negative result:</strong>
-        <span data-en="on this suite VOS ranks below a plain lexical baseline. In 5 of 15 queries VOS places overview documents (README.md, docs/architecture.md, docs/pipeline.md) above the file that implements the answer: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) and pixelflow-aspect (0.50). Recall@5 and yield are saturated because the corpora are small enough to fit the budget, so they do not separate the two retrievers here." data-ru="на этом наборе VOS уступает простому лексическому baseline. В 5 из 15 запросов VOS ставит обзорные документы (README.md, docs/architecture.md, docs/pipeline.md) выше файла, который реализует ответ: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) и pixelflow-aspect (0.50). Recall@5 и yield упираются в потолок, потому что корпуса целиком помещаются в бюджет, поэтому здесь они не различают ретриверы.">on this suite VOS ranks below a plain lexical baseline. In 5 of 15 queries VOS places overview documents (README.md, docs/architecture.md, docs/pipeline.md) above the file that implements the answer: ledger-compaction, ledger-env-config, pixelflow-srgb, pixelflow-cli-args (reciprocal rank 0.33) and pixelflow-aspect (0.50). Recall@5 and yield are saturated because the corpora are small enough to fit the budget, so they do not separate the two retrievers here.</span>
+      <p><strong data-en="Result:" data-ru="Результат:">Result:</strong>
+        <span data-en="after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. F1@5 still trails the baseline (0.376 vs 0.396): VOS always fills five slots while most cases have only one or two gold files. Recall@5 and yield are saturated because the corpora fit the budget, so they do not separate the retrievers here." data-ru="после ранжирования с учётом символов (2026-12-09) VOS ставит реализующий файл первым во всех 15 запросах (MRR 1.000 против 0.933 у лексического baseline). Раньше на этом же наборе VOS давал MRR 0.789: в 5 из 15 запросов обзорные документы (README.md, docs/architecture.md) обгоняли реализующий файл. По F1@5 VOS всё ещё уступает baseline (0.376 против 0.396): VOS всегда заполняет пять позиций, а у большинства запросов один-два gold-файла. Recall@5 и yield упираются в потолок, потому что корпуса целиком помещаются в бюджет, поэтому здесь они не различают ретриверы.">after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. F1@5 still trails the baseline (0.376 vs 0.396): VOS always fills five slots while most cases have only one or two gold files. Recall@5 and yield are saturated because the corpora fit the budget, so they do not separate the retrievers here.</span>
       </p>
       <pre><code>vos benchmark gold --suite bench/gold/suite.yaml
 cargo test -p vos-bench --test gold_ci -- --nocapture</code></pre>
@@ -107,7 +107,7 @@ cargo test -p vos-bench --test gold_ci -- --nocapture</code></pre>
             <tr><th data-en="Metric" data-ru="Метрика">Metric</th><th data-en="Value" data-ru="Значение">Value</th></tr>
           </thead>
           <tbody>
-            <tr><td>MRR</td><td class="vos-col">0.763</td></tr>
+            <tr><td>MRR</td><td class="vos-col">0.778</td></tr>
             <tr><td>Top-1</td><td>3 / 3</td></tr>
             <tr><td>Top-3</td><td>19 / 19</td></tr>
             <tr><td>Top-5</td><td>43 / 45</td></tr>
