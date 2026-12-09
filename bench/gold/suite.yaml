@@ -19,14 +19,15 @@ projects:
 k: 5
 budget_tokens: 4000
 
-# Measured 2026-12-09 (after symbol-aware ranking): VOS MRR 1.000,
-# F1@5 0.376, budgeted yield 1.000. The lexical baseline scored MRR 0.933 /
-# F1@5 0.396 on the same cases. F1@5 trails because VOS always fills five
-# slots while most cases have one or two gold files. Yield is saturated
-# because the corpora are small enough to fit the 4000-token budget.
+# Measured 2026-12-09 (after symbol-aware ranking and the relative score
+# floor that drops hits below 25% of the top score): VOS MRR 1.000, F1@5
+# 0.624, recall@5 0.967, budgeted yield 0.967. The lexical baseline scored
+# MRR 0.933 / F1@5 0.396 / recall@5 1.000 / yield 1.000 on the same cases.
+# The floor cuts one weakly scored second gold file (ledger-compaction:
+# docs/operations.md), which is why recall and yield sit below 1.000.
 thresholds:
   min_mrr: 0.95
-  min_f1: 0.35
+  min_f1: 0.55
   min_yield: 0.95
 
 cases:

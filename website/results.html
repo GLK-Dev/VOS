@@ -66,21 +66,21 @@
             <tr>
               <td class="vos-col">VOS 3.0</td>
               <td class="vos-col"><strong>1.000</strong></td>
-              <td class="vos-col">0.376</td>
-              <td class="vos-col">1.000</td>
-              <td class="vos-col">1.000</td>
+              <td class="vos-col"><strong>0.624</strong></td>
+              <td class="vos-col">0.967</td>
+              <td class="vos-col">0.967</td>
             </tr>
             <tr>
               <td data-en="Lexical baseline (term overlap)" data-ru="Лексический baseline (пересечение термов)">Lexical baseline (term overlap)</td>
               <td>0.933</td>
-              <td><strong>0.396</strong></td>
-              <td>1.000</td>
-              <td>1.000</td>
+              <td>0.396</td>
+              <td><strong>1.000</strong></td>
+              <td><strong>1.000</strong></td>
             </tr>
             <tr>
               <td data-en="CI thresholds" data-ru="Пороги CI">CI thresholds</td>
               <td>&ge; 0.95</td>
-              <td>&ge; 0.35</td>
+              <td>&ge; 0.55</td>
               <td>&mdash;</td>
               <td>&ge; 0.95</td>
             </tr>
@@ -88,7 +88,7 @@
         </table>
       </div>
       <p><strong data-en="Result:" data-ru="Результат:">Result:</strong>
-        <span data-en="after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. F1@5 still trails the baseline (0.376 vs 0.396): VOS always fills five slots while most cases have only one or two gold files. Recall@5 and yield are saturated because the corpora fit the budget, so they do not separate the retrievers here." data-ru="после ранжирования с учётом символов (2026-12-09) VOS ставит реализующий файл первым во всех 15 запросах (MRR 1.000 против 0.933 у лексического baseline). Раньше на этом же наборе VOS давал MRR 0.789: в 5 из 15 запросов обзорные документы (README.md, docs/architecture.md) обгоняли реализующий файл. По F1@5 VOS всё ещё уступает baseline (0.376 против 0.396): VOS всегда заполняет пять позиций, а у большинства запросов один-два gold-файла. Recall@5 и yield упираются в потолок, потому что корпуса целиком помещаются в бюджет, поэтому здесь они не различают ретриверы.">after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. F1@5 still trails the baseline (0.376 vs 0.396): VOS always fills five slots while most cases have only one or two gold files. Recall@5 and yield are saturated because the corpora fit the budget, so they do not separate the retrievers here.</span>
+        <span data-en="after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. A relative score floor (hits below 25% of the top score are dropped) then raised F1@5 from 0.376 to 0.624 (baseline 0.396), at the cost of one weakly scored second gold file: recall@5 and yield fell from 1.000 to 0.967, while the baseline stays at 1.000." data-ru="после ранжирования с учётом символов (2026-12-09) VOS ставит реализующий файл первым во всех 15 запросах (MRR 1.000 против 0.933 у лексического baseline). Раньше на этом же наборе VOS давал MRR 0.789: в 5 из 15 запросов обзорные документы (README.md, docs/architecture.md) обгоняли реализующий файл. Затем относительный порог score (отбрасываются результаты ниже 25% от лучшего) поднял F1@5 с 0.376 до 0.624 (baseline 0.396) ценой одного слабо оценённого второго gold-файла: recall@5 и yield снизились с 1.000 до 0.967, у baseline они остаются 1.000.">after symbol-aware ranking (2026-12-09) VOS ranks the implementing file first in all 15 queries (MRR 1.000 vs 0.933 for the lexical baseline). Earlier the same suite measured VOS at MRR 0.789 because overview documents (README.md, docs/architecture.md) outranked the implementing file in 5 of 15 queries. A relative score floor (hits below 25% of the top score are dropped) then raised F1@5 from 0.376 to 0.624 (baseline 0.396), at the cost of one weakly scored second gold file: recall@5 and yield fell from 1.000 to 0.967, while the baseline stays at 1.000.</span>
       </p>
       <pre><code>vos benchmark gold --suite bench/gold/suite.yaml
 cargo test -p vos-bench --test gold_ci -- --nocapture</code></pre>

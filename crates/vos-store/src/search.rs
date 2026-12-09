@@ -46,6 +46,10 @@ const SYMBOL_MAX_BOOST: f64 = 15.0;
 /// a concrete behaviour, so overview documents get no blanket concept boost
 /// and must win on their own lexical evidence.
 const SPECIFIC_QUERY_MIN_TERMS: usize = 4;
+/// Hits scoring below this fraction of the best hit are dropped from query
+/// results: they are weak tail matches that cost agents tokens without
+/// adding relevant context. The best hit is always kept.
+const RELATIVE_SCORE_FLOOR: f64 = 0.25;
 /// Minimum non-noise Stage 1 (AND) hits before triggering Stage 2 (OR) fallback.
 const STAGE2_FALLBACK_MIN_HITS: usize = 3;
 
@@ -307,6 +311,7 @@ impl Store {
             .collect();
 
         hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        drop_weak_tail(&mut hits);
         hits.truncate(requested_limit);
         Ok(hits)
     }
@@ -1099,12 +1104,68 @@ fn build_concept_fts_query(synonyms: &[String]) -> Option<String> {
     }
 }
 
+/// Removes hits scoring below `RELATIVE_SCORE_FLOOR` of the top hit.
+///
+/// Expects `hits` sorted by descending score. When the top score is not
+/// positive there is no meaningful reference point, so nothing is dropped.
+fn drop_weak_tail(hits: &mut Vec<SearchHit>) {
+    let Some(top) = hits.first().map(|h| h.score) else {
+        return;
+    };
+    if top <= 0.0 {
+        return;
+    }
+    let floor = top * RELATIVE_SCORE_FLOOR;
+    let keep = hits.iter().skip(1).take_while(|h| h.score >= floor).count() + 1;
+    hits.truncate(keep);
+}
+
 #[cfg(test)]
 mod tests {
     use vos_core::ObjectKind;
 
     use super::*;
     use crate::UpsertObjectInput;
+
+    fn scored_hit(id: &str, score: f64) -> SearchHit {
+        SearchHit {
+            object_id: id.to_string(),
+            project_name: None,
+            title: id.to_string(),
+            path: id.to_string(),
+            kind: ObjectKind::Code,
+            is_noise: false,
+            snippet: String::new(),
+            score,
+            intent: QueryIntent::Code,
+            signals: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn weak_tail_is_dropped_relative_to_top_hit() {
+        let mut hits = vec![
+            scored_hit("a", 40.0),
+            scored_hit("b", 12.0),
+            scored_hit("c", 9.9),
+            scored_hit("d", 30.0),
+        ];
+        hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+        drop_weak_tail(&mut hits);
+        let ids: Vec<&str> = hits.iter().map(|h| h.object_id.as_str()).collect();
+        assert_eq!(ids, ["a", "d", "b"]);
+    }
+
+    #[test]
+    fn weak_tail_keeps_everything_without_positive_top_score() {
+        let mut hits = vec![scored_hit("a", 0.0), scored_hit("b", -20.0)];
+        drop_weak_tail(&mut hits);
+        assert_eq!(hits.len(), 2);
+
+        let mut single = vec![scored_hit("only", 3.0)];
+        drop_weak_tail(&mut single);
+        assert_eq!(single.len(), 1);
+    }
 
     #[test]
     fn concept_expansion_and_concept_doc_boost_surface_spec() {
