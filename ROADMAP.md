@@ -112,7 +112,16 @@ Turn VOS from passive memory into an active engineering safety shield executed l
 
 ---
 
+## v2.1 – v3.0 — Modernization Wave (`Released in v3.0.0`)
+
+- **Sprint A (`v2.1.0`):** KV-cache prefix-stable `vos pack` (`<!-- VOS_CACHE_BOUNDARY -->`), `vos roi` token/latency telemetry (`0008_roi_metrics.sql`), MCP Resources/Prompts + `--profile core` (`vos_discover`), and `vos init --hooks`.
+- **Sprint B (`v2.2.0`):** Personalized PageRank `vos repomap`, hash-anchored Negative/Friction Memory (`vos friction`, `0009_friction_and_sync.sql`), Git-portable `.vos/memory.jsonl` team sync (`vos sync export|import`), and worktree-aware `area_leases`.
+- **Sprint C (`v2.5.0`):** Native `tree-sitter` AST + syntax-boundary cAST chunking + symbol call/implements graph (`vos callers`, `0010_ast_calls_and_semantic.sql`), compiler-exact SCIP import (`vos index --scip`), and opt-in `--features semantic` (`sqlite-vec` 384-d + Reciprocal Rank Fusion).
+- **Sprint D (`v3.0.0`):** Streamable HTTP MCP transport (`vos mcp --http 127.0.0.1:4174 [--token <SECRET>]`), Constellation HUD 2.0 (`/api/graph`, `/api/bus`, `/api/guard`, interactive SVG Blast Graph), multi-OS release CI + one-line installers + `@glk-dev/vos-mcp` `npx` wrapper, and Website/Wiki 3.0 interactive calculators.
+
+---
+
 ## Deferred / Gate-Protected Features
 
-- **Optional Semantic Embeddings (`vos search --semantic`):** intentionally deferred until `docs/recovery_benchmark.md` documents recurring queries across 20–30 real sessions that `FTS5 + concepts.yaml + AST symbols` fail to resolve.
+- **Optional Semantic Embeddings (`vos search --semantic`):** shipped in `v2.5.0` strictly behind opt-in Cargo feature `--features semantic` (`sqlite-vec` + RRF) so default builds retain zero vector bloat.
 - **Persistent Background Daemon (`vosd`):** deferred indefinitely unless foreground `vos watch`, `vos session start/stop`, and MCP on-demand re-indexing prove insufficient.

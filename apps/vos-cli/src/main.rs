@@ -68,12 +68,17 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Run a stateless JSON-RPC 2.0 MCP server over stdin/stdout (exits on EOF).
-        /// Run the stateless stdio MCP server (`--profile core` exposes 8 core tools + `vos_discover`).
+    /// Run the VOS MCP server over stdio or Streamable HTTP (`--http 127.0.0.1:4174`).
     Mcp {
         /// Tool schema profile exposed during `tools/list` (`full` or `core`).
         #[arg(long, value_enum, default_value_t = CliMcpProfile::Full)]
         profile: CliMcpProfile,
+        /// Optional `HOST:PORT` to serve Streamable HTTP MCP (`POST /mcp`) instead of stdio.
+        #[arg(long)]
+        http: Option<String>,
+        /// Optional Bearer token required on `POST /mcp` (falls back to `VOS_MCP_TOKEN` env var).
+        #[arg(long)]
+        token: Option<String>,
     },
     /// Inspect causal Git history, temporal co-change partners, doc refs, and sessions for a file.
     Archaeology {
@@ -913,7 +918,27 @@ fn execute_cli(cli: Cli) -> Result<()> {
     let experimental = cli.experimental;
     let json = cli.json;
     match cli.command {
-        Commands::Mcp { profile } => vos_mcp::serve_stdio_with_profile(&mut store, profile.into())?,
+        Commands::Mcp {
+            profile,
+            http,
+            token,
+        } => {
+            if let Some(bind_addr) = http {
+                let effective_token = token
+                    .or_else(|| std::env::var("VOS_MCP_TOKEN").ok())
+                    .filter(|v| !v.trim().is_empty());
+                vos_mcp::serve_http(
+                    &mut store,
+                    vos_mcp::HttpMcpOptions {
+                        bind_addr: &bind_addr,
+                        profile: profile.into(),
+                        bearer_token: effective_token.as_deref(),
+                    },
+                )?;
+            } else {
+                vos_mcp::serve_stdio_with_profile(&mut store, profile.into())?;
+            }
+        }
         Commands::Fact { action } => handle_fact(&mut store, action, json)?,
         Commands::Claim {
             project,

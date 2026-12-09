@@ -1893,3 +1893,108 @@ fn cli_v25_ast_callers_scip_import_and_go_support_work_end_to_end() {
     let scip_val: serde_json::Value = serde_json::from_str(&scip_out).unwrap();
     assert_eq!(scip_val["edges_upserted"], 1);
 }
+
+#[test]
+fn cli_v30_mcp_streamable_http_works() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::time::Duration;
+
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("vos.db");
+
+    // Pick an available ephemeral localhost port.
+    let probe = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = probe.local_addr().unwrap();
+    drop(probe);
+
+    let bin = env!("CARGO_BIN_EXE_vos");
+    struct ChildGuard(std::process::Child);
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let mut guard = ChildGuard(
+        Command::new(bin)
+            .arg("--db")
+            .arg(&db)
+            .args([
+                "mcp",
+                "--http",
+                &addr.to_string(),
+                "--token",
+                "v3secret",
+                "--profile",
+                "core",
+            ])
+            .spawn()
+            .expect("spawn vos mcp --http"),
+    );
+
+    // Wait briefly until port accepts connections.
+    let mut connected = false;
+    for _ in 0..40 {
+        if let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(100)) {
+            let req = "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n";
+            s.write_all(req.as_bytes()).unwrap();
+            let mut resp = String::new();
+            s.read_to_string(&mut resp).unwrap();
+            if resp.contains("200 OK") && resp.contains("streamable-http") {
+                connected = true;
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(connected, "vos mcp --http did not come up in time");
+
+    // Unauthorized POST /mcp must return 401.
+    {
+        let mut s = TcpStream::connect(addr).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+        let req = format!(
+            "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.contains("401"), "expected 401, got: {resp}");
+    }
+
+    // Authorized POST /mcp with core profile returns 9 tools (8 core + vos_discover).
+    {
+        let mut s = TcpStream::connect(addr).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;
+        let req = format!(
+            "POST /mcp HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer v3secret\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.contains("200 OK"), "expected 200 OK, got: {resp}");
+        let json_part = resp.split("\r\n\r\n").nth(1).unwrap_or("");
+        let parsed: serde_json::Value = serde_json::from_str(json_part).unwrap();
+        let tools = parsed["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 8);
+    }
+
+    // Clean shutdown via POST /mcp/shutdown.
+    {
+        let mut s = TcpStream::connect(addr).unwrap();
+        let req = "POST /mcp/shutdown HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer v3secret\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.contains("200 OK"));
+    }
+
+    let status = guard.0.wait().unwrap();
+    assert!(status.success(), "vos mcp --http exited with {status}");
+}

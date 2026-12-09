@@ -2,6 +2,15 @@
 
 All notable changes to **VOS (Velocity Orientation System)** are documented in this file.
 
+## [3.0.0] - 2026-12-09
+
+Sprint D (`v3.0`) Streamable HTTP MCP Transport, Constellation HUD 2.0, Zero-Friction Distribution & Website/Wiki 3.0:
+
+- **Streamable HTTP MCP Transport (`crates/vos-mcp/src/http.rs`, `vos mcp --http <HOST:PORT> [--token <SECRET>]`):** Adds zero-dependency HTTP JSON-RPC 2.0 MCP transport (`POST /mcp` single & batch requests, `202 Accepted` notifications, `GET /health`, CORS preflight `OPTIONS`, constant-time Bearer token check with `VOS_MCP_TOKEN` fallback, and clean `POST /mcp/shutdown`) alongside classic stdio MCP.
+- **Constellation HUD 2.0 (`apps/vos-cli/src/ui.rs`, `vos ui`):** Upgrades the single-binary localhost HUD with an interactive SVG Project Dependency & Blast-Radius Graph (`/api/graph`), Live Cognitive Bus & Token ROI dashboard (`/api/bus`), Architectural Guardrail & Personalized PageRank RepoMap tab (`/api/guard`), and KV-cache prefix-stable `vos pack` breakdown.
+- **Zero-Friction Distribution & `npx` Bridge (`.github/workflows/release.yml`, `install/`, `npm/vos-mcp/`):** Multi-OS GitHub Actions release matrix (Windows/macOS/Linux + `SHA256SUMS.txt`), standalone one-line installers (`install/install.ps1`, `install/install.sh`), and zero-dependency `@glk-dev/vos-mcp` `npx` wrapper.
+- **Interactive Website & Wiki 3.0 (`website/`):** Upgraded to `v3.0.0` (42 MCP tools, EN/RU toggle) with an interactive **KV-Cache Token Savings Calculator** and **`vos.rules.toml` Architectural Rule Builder**.
+
 ## [2.5.0] - 2026-12-09
 
 Sprint C (`v2.5`) Tree-Sitter AST Engine, Call-Graph, SCIP Import & Opt-in Hybrid Semantic RRF:

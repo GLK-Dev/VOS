@@ -4,12 +4,12 @@ window.VOS_WIKI = [
     tag: 'QUICK START',
     en: {
       title: '1. Getting Started & Onboarding',
-      summary: 'Install VOS 2.0, register any Git/Rust/Python/TS/C++ repository in one command, and connect MCP clients with zero background daemons.',
+      summary: 'Install VOS 3.0, register any Git/Rust/Python/TS/C++ repository in one command, and connect MCP clients with zero background daemons.',
       sections: [
         {
           heading: 'Install & Initialize',
           body: 'VOS ships as a single Rust binary backed by embedded SQLite + FTS5 at ~/.vos/vos.db (override with --db or VOS_DB).',
-          code: 'cargo install --git https://github.com/GLK-Dev/VOS vos-cli\nvos init /path/to/repo --name my-app\nvos watch my-app --interval-ms 1500'
+          code: 'curl -fsSL https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.sh | sh\n# Windows: irm https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.ps1 | iex\nvos init /path/to/repo --name my-app --hooks\nvos watch my-app --interval-ms 1500'
         },
         {
           heading: 'Zero-Daemon MCP Configuration',
@@ -20,12 +20,12 @@ window.VOS_WIKI = [
     },
     ru: {
       title: '1. Быстрый старт и онбординг',
-      summary: 'Установите VOS 2.0, проиндексируйте репозиторий одной командой и подключите MCP-клиентов без фоновых демонов.',
+      summary: 'Установите VOS 3.0, проиндексируйте репозиторий одной командой и подключите MCP-клиентов без фоновых демонов.',
       sections: [
         {
           heading: 'Установка и инициализация',
           body: 'VOS поставляется как один Rust-бинарник с локальной БД SQLite + FTS5 в ~/.vos/vos.db (можно переопределить через --db или VOS_DB).',
-          code: 'cargo install --git https://github.com/GLK-Dev/VOS vos-cli\nvos init /path/to/repo --name my-app\nvos watch my-app --interval-ms 1500'
+          code: 'curl -fsSL https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.sh | sh\n# Windows: irm https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.ps1 | iex\nvos init /path/to/repo --name my-app --hooks\nvos watch my-app --interval-ms 1500'
         },
         {
           heading: 'Настройка MCP без демонов',
@@ -216,36 +216,84 @@ window.VOS_WIKI = [
   },
   {
     id: 'mcp-reference',
-    tag: '35 MCP TOOLS',
+    tag: '42 MCP TOOLS · STDIO & HTTP',
     en: {
-      title: '7. Complete 35-Tool MCP & Compact JSON Reference',
-      summary: 'Stateless newline-delimited JSON-RPC 2.0 server (`vos mcp`) exposing every VOS capability cleanly to AI coding agents.',
+      title: '7. Complete 42-Tool MCP, Resources, Prompts & Streamable HTTP',
+      summary: 'Run VOS MCP over newline-delimited stdio (`vos mcp`), zero-Rust `npx -y @glk-dev/vos-mcp`, or Streamable HTTP (`vos mcp --http 127.0.0.1:4174 --token <SECRET>`).',
       sections: [
         {
-          heading: 'Exposed MCP Tools (35)',
+          heading: 'Exposed MCP Tools (42) & Core Profile (`--profile core`)',
           bullets: [
-            'Context & Compiler: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_constellation`, `vos_calibrate`',
-            'Search, AST & Archaeology: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
-            'Safety & Cognitive Bus: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
-            'Lifecycle & Analytics: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`'
+            'Context, RepoMap & ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_constellation`, `vos_calibrate`, `vos_discover`',
+            'Search, tree-sitter AST & SCIP: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_callers`, `vos_scip_import`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
+            'Safety, Friction & Team Sync: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
+            'Lifecycle & Analytics: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`',
+            'MCP Resources & Prompts: `resources/list`, `resources/read` (`vos://projects`, `vos://project/<name>/repomap`) and `prompts/list`, `prompts/get` (`resume-project`, `safe-refactor`).'
           ],
-          code: 'vos continue my-app --experimental --json --compact\nvos preflight my-app crates/core/src/lib.rs --json --compact'
+          code: 'vos mcp --profile core\nvos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"\nnpx -y @glk-dev/vos-mcp --profile core'
         }
       ]
     },
     ru: {
-      title: '7. Справочник 35 MCP-инструментов и Compact JSON',
-      summary: 'Stateless JSON-RPC 2.0 сервер (`vos mcp`) по stdio, открывающий все возможности VOS для AI-агентов с минимальным расходом токенов.',
+      title: '7. Справочник 42 MCP-инструментов, Resources, Prompts и Streamable HTTP',
+      summary: 'Запускайте VOS MCP по stdio (`vos mcp`), через `npx -y @glk-dev/vos-mcp` или по Streamable HTTP (`vos mcp --http 127.0.0.1:4174 --token <SECRET>`).',
       sections: [
         {
-          heading: 'Все 35 инструментов MCP',
+          heading: 'Все 42 инструмента MCP и компактный профиль (`--profile core`)',
           bullets: [
-            'Контекст и компилятор: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_constellation`, `vos_calibrate`',
-            'Поиск, AST и археология: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
-            'Безопасность и шина агентов: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
-            'Жизненный цикл и аудит: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`'
+            'Контекст, RepoMap и ROI: `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_pack`, `vos_repomap`, `vos_roi`, `vos_constellation`, `vos_calibrate`, `vos_discover`',
+            'Поиск, tree-sitter AST и SCIP: `vos_search`, `vos_show`, `vos_why`, `vos_symbols`, `vos_slice`, `vos_callers`, `vos_scip_import`, `vos_archaeology`, `vos_related`, `vos_graph`, `vos_drift`',
+            'Безопасность, Friction и Git-синхронизация: `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_fact`, `vos_friction`, `vos_sync`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`',
+            'Жизненный цикл и аудит: `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_doctor`',
+            'MCP Resources и Prompts: `resources/list`, `resources/read` (`vos://projects`, `vos://project/<name>/repomap`) и `prompts/list`, `prompts/get`.'
           ],
-          code: 'vos continue my-app --experimental --json --compact\nvos preflight my-app crates/core/src/lib.rs --json --compact'
+          code: 'vos mcp --profile core\nvos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"\nnpx -y @glk-dev/vos-mcp --profile core'
+        }
+      ]
+    }
+  },
+  {
+    id: 'v3-innovations',
+    tag: 'V3.0 DEEP DIVE',
+    en: {
+      title: '8. VOS 3.0 Innovations: KV-Cache, PageRank, AST Callers & Team Sync',
+      summary: 'How VOS 3.0 maximizes LLM prompt-cache hits, ranks multi-language repositories via Personalized PageRank, traces symbol callers via tree-sitter/SCIP, and syncs memory over Git.',
+      sections: [
+        {
+          heading: 'Prefix-Stable KV-Cache Context Packs & Token ROI',
+          body: '`vos pack` deterministically places immutable architectural RepoMap entries and verified facts before `<!-- VOS_CACHE_BOUNDARY -->`, isolating volatile Git diffs and goal slices after the marker. `vos roi` tracks baseline vs emitted tokens across every call.',
+          code: 'vos pack my-app "refactor auth middleware" --budget 2400\nvos roi --project my-app'
+        },
+        {
+          heading: 'Personalized PageRank RepoMap, tree-sitter Callers & `.vos/memory.jsonl`',
+          bullets: [
+            '`vos repomap <project> [--focus <query>]`: power-iteration Personalized PageRank over the dependency graph with dirty-file and focus boosts.',
+            '`vos callers <symbol>` & `vos index --scip <file.scip.json>`: native `tree-sitter` syntax-boundary chunking and call-graph extraction across Rust, TS/TSX, JS, Python, Go, and C/C++, plus compiler-exact SCIP import.',
+            '`vos friction add` & `vos sync export|import`: SHA-256 anchored anti-repeat bug memory and Git-friendly `.vos/memory.jsonl` team synchronization.',
+            'Opt-in `--features semantic`: embedded `sqlite-vec` 384-d hybrid Reciprocal Rank Fusion alongside FTS5 BM25.'
+          ],
+          code: 'vos repomap my-app --focus "jwt" --budget 1500\nvos callers verify_token --project my-app\nvos sync export my-app'
+        }
+      ]
+    },
+    ru: {
+      title: '8. Инновации VOS 3.0: KV-Cache, PageRank, AST Callers и Git-синхронизация',
+      summary: 'Как VOS 3.0 максимизирует попадания в KV-кэш LLM, ранжирует архитектуру через Personalized PageRank, строит граф вызовов через tree-sitter/SCIP и синхронизирует память команды в Git.',
+      sections: [
+        {
+          heading: 'Префикс-стабильные пакеты `vos pack` и телеметрия `vos roi`',
+          body: '`vos pack` детерминированно размещает архитектурный RepoMap и активные факты до маркера `<!-- VOS_CACHE_BOUNDARY -->`, а изменчивый Git diff и целевые срезы — после него. Команда `vos roi` считает реальную экономию токенов.',
+          code: 'vos pack my-app "refactor auth middleware" --budget 2400\nvos roi --project my-app'
+        },
+        {
+          heading: 'Personalized PageRank RepoMap, tree-sitter Callers и `.vos/memory.jsonl`',
+          bullets: [
+            '`vos repomap <project> [--focus <query>]`: Personalized PageRank по графу связей с приоритетом изменённых файлов и фокуса задачи.',
+            '`vos callers <symbol>` и `vos index --scip <file.scip.json>`: нативный `tree-sitter` разбор AST и графа вызовов (Rust, TS/TSX, JS, Python, Go, C/C++) плюс точный импорт SCIP.',
+            '`vos friction add` и `vos sync export|import`: память об ошибках/антипаттернах и синхронизация фактов/handoff через `.vos/memory.jsonl`.',
+            'Опциональный флаг `--features semantic`: встроенный гибридный поиск `sqlite-vec` (384-d + Reciprocal Rank Fusion с FTS5 BM25).'
+          ],
+          code: 'vos repomap my-app --focus "jwt" --budget 1500\nvos callers verify_token --project my-app\nvos sync export my-app'
         }
       ]
     }
@@ -254,16 +302,16 @@ window.VOS_WIKI = [
     id: 'architecture',
     tag: 'ARCHITECTURE & GUIL-1.0',
     en: {
-      title: '8. Crate Boundaries, Storage & GUIL-1.0',
+      title: '9. Crate Boundaries, Storage & GUIL-1.0',
       summary: 'Strict separation between pure models, SQLite/FTS5 storage, filesystem indexer, MCP server, and CLI interface — verified by `vos guard`.',
       sections: [
         {
           heading: 'Five Workspace Crates',
           bullets: [
             '`crates/vos-core`: shared domain models, compact JSON projections, path/hash utilities (0 store/indexer deps).',
-            '`crates/vos-store`: SQLite migrations `0001..0007`, FTS5 (`objects_fts`, `chunks_fts`, `symbols_fts`, `facts_fts`), compiler, guard, calibration, HUD.',
+            '`crates/vos-store`: SQLite migrations `0001..0010`, FTS5 (`objects_fts`, `chunks_fts`, `symbols_fts`, `facts_fts`), compiler, guard, calibration, HUD.',
             '`crates/vos-indexer`: idempotent walker, multi-language relation/symbol extractors, `vos init`, foreground `vos watch`.',
-            '`crates/vos-mcp`: stateless stdio JSON-RPC 2.0 server.',
+            '`crates/vos-mcp`: stateless stdio & Streamable HTTP JSON-RPC 2.0 MCP server (42 tools, Resources, Prompts, `--profile core`).',
             '`apps/vos-cli`: thin CLI + single-binary `vos ui` server.'
           ],
           code: 'cargo clippy --workspace --all-targets -- -D warnings\ncargo test --workspace\nvos guard vos --strict'
@@ -275,14 +323,14 @@ window.VOS_WIKI = [
       ]
     },
     ru: {
-      title: '8. Архитектура крейтов и лицензия GUIL-1.0',
+      title: '9. Архитектура крейтов и лицензия GUIL-1.0',
       summary: 'Строгое разделение слоёв между моделями, SQLite/FTS5-хранилищем, индексатором, MCP и CLI — проверяется командой `vos guard`.',
       sections: [
         {
           heading: 'Пять крейтов workspace',
           bullets: [
             '`crates/vos-core`: модели, компактные JSON-проекции, утилиты путей/хешей (без зависимости от БД).',
-            '`crates/vos-store`: миграции `0001..0007`, FTS5 (`objects_fts`, `chunks_fts`, `symbols_fts`, `facts_fts`), компилятор, guard, калибровка, HUD.',
+            '`crates/vos-store`: миграции `0001..0010`, FTS5 (`objects_fts`, `chunks_fts`, `symbols_fts`, `facts_fts`), компилятор, guard, калибровка, HUD.',
             '`crates/vos-indexer`: идемпотентный сканер, парсеры связей и AST-символов, `vos init`, `vos watch`.',
             '`crates/vos-mcp`: stateless stdio JSON-RPC 2.0 сервер.',
             '`apps/vos-cli`: тонкий CLI и встроенный сервер `vos ui`.'

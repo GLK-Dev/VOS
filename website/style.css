@@ -277,3 +277,71 @@ footer {
   .wiki-sidebar { position: static; max-height: none; }
   .nav { display: none; }
 }
+
+/* Interactive v3.0 Lab: KV-Cache Calculator & vos.rules.toml Builder */
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.lab-card {
+  background: var(--panel-glass);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px;
+}
+.lab-field {
+  margin-bottom: 12px;
+}
+.lab-field label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.lab-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.lab-field input[type="text"] {
+  width: 100%;
+  background: #070b13;
+  border: 1px solid var(--border);
+  color: var(--fg);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: 13px/1.4 var(--mono);
+}
+.lab-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.lab-stat {
+  background: #070b13;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+}
+.lab-stat strong {
+  display: block;
+  font-size: 18px;
+  color: var(--accent-2);
+  font-family: var(--mono);
+}
+.lab-stat span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.preset-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+@media (max-width: 960px) {
+  .lab-grid, .lab-stats { grid-template-columns: 1fr; }
+}

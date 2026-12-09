@@ -1,5 +1,6 @@
 //! Stateless JSON-RPC 2.0 MCP server for VOS over newline-delimited stdio.
 
+pub mod http;
 mod resources;
 mod tools;
 
@@ -8,6 +9,8 @@ use std::io::{self, BufRead, Write};
 use serde_json::{Value, json};
 use thiserror::Error;
 use vos_store::{Store, StoreError};
+
+pub use http::{HttpMcpOptions, HttpMcpResponse, dispatch_http_mcp_frame, serve_http};
 
 /// Default MCP protocol revision advertised during handshake.
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
@@ -219,7 +222,7 @@ fn json_rpc_ok(id: Value, result: Value) -> Value {
     })
 }
 
-fn json_rpc_error(id: Value, code: i64, message: &str) -> Value {
+pub(crate) fn json_rpc_error(id: Value, code: i64, message: &str) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id,

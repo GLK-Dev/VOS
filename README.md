@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://glk-dev.github.io/VOS/"><img src="https://img.shields.io/badge/Website-glk--dev.github.io%2FVOS-38bdf8?style=for-the-badge" alt="VOS Website"/></a>
   <a href="https://glk-dev.github.io/VOS/wiki.html"><img src="https://img.shields.io/badge/Docs-Interactive_Wiki-34d399?style=for-the-badge" alt="VOS Interactive Wiki"/></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.5.0-f59e0b?style=for-the-badge" alt="VOS v2.0.0"/></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v3.0.0-f59e0b?style=for-the-badge" alt="VOS v3.0.0"/></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-GUIL--1.0-8b9bb4?style=for-the-badge" alt="GUIL-1.0"/></a>
 </p>
 <p align="center">
@@ -18,20 +18,20 @@
 
 VOS is a local-first **Project Memory System** built on SQLite + FTS5 + deterministic heuristics to help you recover project context, track evolution, detect drift, and decide what to do next.
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes, [SPEC.md](SPEC.md) for the technical specification, [ROADMAP.md](ROADMAP.md) for the v1.2–v2.0 innovation roadmap, [AGENTS.md](AGENTS.md) for engineering rules, and the workspace crates ([models.rs](crates/vos-core/src/models.rs), [lib.rs](crates/vos-store/src/lib.rs), [indexer](crates/vos-indexer/src/lib.rs), [vos-mcp](crates/vos-mcp/src/lib.rs), [main.rs](apps/vos-cli/src/main.rs)) for implementation details.
+See [CHANGELOG.md](CHANGELOG.md) for release notes, [SPEC.md](SPEC.md) for the technical specification, [ROADMAP.md](ROADMAP.md) for the v1.2–v3.0 innovation roadmap, [AGENTS.md](AGENTS.md) for engineering rules, and the workspace crates ([models.rs](crates/vos-core/src/models.rs), [lib.rs](crates/vos-store/src/lib.rs), [indexer](crates/vos-indexer/src/lib.rs), [vos-mcp](crates/vos-mcp/src/lib.rs), [main.rs](apps/vos-cli/src/main.rs)) for implementation details.
 
 ## Project Status
 
 **Website & Interactive Wiki:** https://glk-dev.github.io/VOS/ ([Wiki](https://glk-dev.github.io/VOS/wiki.html))
 
-**Version:** VOS 2.0.0 (main)
+**Version:** VOS 3.0.0 (main)
 
-**Status:** Production Release (`v2.0.0` graduated from `experimental/recovery-predictor` with Context Compiler, Self-Calibrating Recovery, Guardrails, Cognitive Bus, Archaeology, MCP 42 tools + Resources/Prompts, and Constellation HUD)
+**Status:** Production Release (`v3.0.0` — KV-Cache Prefix-Stable Context Compiler, Personalized PageRank RepoMap, `tree-sitter` AST/cAST/Call-Graph & SCIP Import, Friction Memory & `.vos/memory.jsonl` Team Sync, 42 MCP Tools over stdio & Streamable HTTP, and Constellation HUD 2.0)
 
 ### Validation Summary
 
 - `11` real projects indexed (`1470+` active objects, `2290+` deterministic relations)
-- `126 / 126` workspace tests passing (`0` clippy warnings under `-D warnings`)
+- `128 / 128` workspace tests passing (+ opt-in `--features semantic` hybrid RRF suite) (`0` clippy warnings under `-D warnings`)
 - `30 / 30` live sprint recovery scenarios passing (`~77ms` median CLI latency)
 - `24 / 24` isolated multi-project session lifecycle checks passing (`active=0`)
 
@@ -49,7 +49,13 @@ Collecting timed human Recovery Benchmark sessions (`scripts/sprint_session.ps1`
 ## Quick Start
 
 ```bash
-# Install locally (release build)
+# One-line binary install (macOS / Linux)
+curl -fsSL https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.sh | sh
+
+# One-line binary install (Windows PowerShell)
+irm https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.ps1 | iex
+
+# Or install locally from source (release build)
 cargo install --path apps/vos-cli
 
 # Register and idempotently index a project
@@ -124,7 +130,7 @@ vos doctor
 
 ## AI Agent Integration (MCP & Compact JSON)
 
-VOS provides a stateless stdio **Model Context Protocol (MCP)** server (`vos mcp`, exits cleanly on EOF with zero background daemons) plus a global `--compact` flag for minimal-token CLI JSON (`vos ... --json --compact`). Errors under `--json` emit structured `{"error": "..."}` JSON to `stderr`.
+VOS provides both a stateless stdio **Model Context Protocol (MCP)** server (`vos mcp`, or `npx -y @glk-dev/vos-mcp`) and a zero-dependency **Streamable HTTP** MCP server (`vos mcp --http 127.0.0.1:4174 [--token <SECRET>]`) plus a global `--compact` flag for minimal-token CLI JSON (`vos ... --json --compact`). Errors under `--json` emit structured `{"error": "..."}` JSON to `stderr`.
 
 ### MCP Server Setup
 
@@ -155,7 +161,14 @@ VOS provides a stateless stdio **Model Context Protocol (MCP)** server (`vos mcp
 }
 ```
 
-**Exposed MCP tools (42, or 8 via `--profile core` + `vos_discover`):** `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_search`, `vos_show`, `vos_why`, `vos_pack`, `vos_calibrate`, `vos_constellation`, `vos_roi`, `vos_discover`, `vos_repomap`, `vos_friction`, `vos_sync`, `vos_callers`, `vos_scip_import`, `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_archaeology`, `vos_slice`, `vos_symbols`, `vos_fact`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`, `vos_graph`, `vos_drift`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_related`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_doctor`.
+**Streamable HTTP & `npx` Launchers:**
+
+```bash
+npx -y @glk-dev/vos-mcp --profile core
+vos mcp --http 127.0.0.1:4174 --token "$VOS_MCP_TOKEN"
+```
+
+**Exposed MCP tools (42, or 8 via `--profile core` including `vos_discover`):** `vos_init`, `vos_list_projects`, `vos_continue`, `vos_status`, `vos_search`, `vos_show`, `vos_why`, `vos_pack`, `vos_calibrate`, `vos_constellation`, `vos_roi`, `vos_discover`, `vos_repomap`, `vos_friction`, `vos_sync`, `vos_callers`, `vos_scip_import`, `vos_preflight`, `vos_affected_tests`, `vos_guard`, `vos_archaeology`, `vos_slice`, `vos_symbols`, `vos_fact`, `vos_claim`, `vos_release`, `vos_handoff`, `vos_recall`, `vos_graph`, `vos_drift`, `vos_coverage`, `vos_evolution`, `vos_changed_since`, `vos_related`, `vos_snapshot`, `vos_tags`, `vos_tag`, `vos_untag`, `vos_index`, `vos_session_start`, `vos_session_stop`, `vos_doctor`.
 
 ### Compact CLI Mode
 

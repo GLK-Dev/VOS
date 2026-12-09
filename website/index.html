@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>VOS — Velocity Orientation System | Local-First Project Memory</title>
-  <meta name="description" content="Deterministic SQLite + FTS5 + AST project memory, token-budgeted Context Compiler, Pre-Flight Blast Simulator, 35 MCP tools, and single-binary Constellation HUD."/>
-  <meta property="og:title" content="VOS 2.0 — Velocity Orientation System"/>
-  <meta property="og:description" content="Local-first project memory system with pre-edit blast simulation, hash-anchored facts, AST symbol slicing, and 35 MCP tools."/>
+  <title>VOS 3.0 — Velocity Orientation System | Local-First Project Memory OS</title>
+  <meta name="description" content="Deterministic SQLite + FTS5 + tree-sitter project memory OS: Personalized PageRank RepoMap, KV-cache prefix-stable Context Compiler, AST Call-Graph Blast Simulator, 42 MCP tools over stdio & Streamable HTTP, and Constellation HUD 2.0."/>
+  <meta property="og:title" content="VOS 3.0 — Velocity Orientation System"/>
+  <meta property="og:description" content="Local-first project memory OS with tree-sitter AST call graphs, PageRank RepoMaps, KV-cache context packs, friction memory, and 42 MCP tools."/>
   <meta property="og:image" content="assets/vos-banner.jpg"/>
   <link rel="icon" type="image/svg+xml" href="assets/vos-logo.svg"/>
   <link rel="stylesheet" href="style.css"/>
@@ -19,11 +19,12 @@
     <a class="brand" href="index.html">
       <img src="assets/vos-logo.jpg" alt="VOS Logo"/>
       <span>VOS</span>
-      <span class="badge-ver">v2.0.0</span>
+      <span class="badge-ver">v3.0.0</span>
     </a>
     <nav class="nav">
       <a href="#features" data-i18n="nav_features">Capabilities</a>
       <a href="#simulator" data-i18n="nav_sim">Live Simulator</a>
+      <a href="#lab" data-i18n="nav_lab">Interactive Lab</a>
       <a href="#compare" data-i18n="nav_compare">Comparison</a>
       <a href="wiki.html" data-i18n="nav_wiki">Wiki Docs</a>
       <a href="#creator" data-i18n="nav_creator">Author</a>
@@ -42,26 +43,26 @@
   <section class="hero">
     <div class="container hero-grid">
       <div>
-        <div class="hero-kicker" data-i18n="hero_kicker">V2.0.0 RELEASE · RUST + SQLITE + FTS5 · ZERO DAEMONS</div>
-        <h1 data-i18n="hero_title">Deterministic Project Memory &amp; Context Compiler.</h1>
-        <p class="lead" data-i18n="hero_lead">Stop paying token bloat for RAG guesswork and stale prose notes. VOS turns any repository into a local-first memory graph with pre-edit blast simulation, hash-anchored facts, AST symbol slicing, and 35 MCP tools running in &lt;80ms.</p>
+        <div class="hero-kicker" data-i18n="hero_kicker">V3.0.0 RELEASE · RUST + SQLITE + FTS5 + TREE-SITTER · ZERO DAEMONS</div>
+        <h1 data-i18n="hero_title">Deterministic Project Memory &amp; KV-Cache Context OS.</h1>
+        <p class="lead" data-i18n="hero_lead">Stop burning tokens on RAG guesswork and stale prose notes. VOS turns any repository into a local-first memory graph with tree-sitter AST call graphs, Personalized PageRank RepoMaps, prefix-stable KV-cache context packs, pre-edit blast simulation, and 42 MCP tools over stdio &amp; Streamable HTTP.</p>
         <div class="hero-cta">
-          <a class="btn btn-primary" href="#install" data-i18n="cta_start">Install VOS 2.0</a>
+          <a class="btn btn-primary" href="#install" data-i18n="cta_start">Install VOS 3.0</a>
           <a class="btn btn-ghost" href="wiki.html" data-i18n="cta_wiki">Open Interactive Wiki</a>
         </div>
         <div class="install-pill">
-          <code>cargo install --git https://github.com/GLK-Dev/VOS vos-cli</code>
-          <button class="btn btn-ghost btn-sm" type="button" onclick="copyText(this, 'cargo install --git https://github.com/GLK-Dev/VOS vos-cli')">Copy</button>
+          <code>npx -y @glk-dev/vos-mcp --profile core</code>
+          <button class="btn btn-ghost btn-sm" type="button" onclick="copyText(this, 'npx -y @glk-dev/vos-mcp --profile core')">Copy</button>
         </div>
       </div>
       <div class="hero-visual">
-        <img class="banner-img" src="assets/vos-banner.jpg" alt="VOS Constellation HUD Hero Artwork"/>
+        <img class="banner-img" src="assets/vos-banner.jpg" alt="VOS Constellation HUD 2.0 Hero Artwork"/>
         <div class="overlay-badge">
           <div style="display:flex;align-items:center;gap:10px">
             <img src="assets/vos-logo.svg" alt="VOS Vector Mark" style="width:34px;height:34px"/>
             <div>
-              <div style="font-weight:700;font-size:13px" data-i18n="overlay_title">Constellation HUD + Pre-Flight Safety</div>
-              <div style="font-size:11.5px;color:var(--muted)" data-i18n="overlay_sub">100% local SQLite · Zero cloud APIs · Zero background services</div>
+              <div style="font-weight:700;font-size:13px" data-i18n="overlay_title">Constellation HUD 2.0 + AST Blast Graph</div>
+              <div style="font-size:11.5px;color:var(--muted)" data-i18n="overlay_sub">100% local SQLite · stdio &amp; Streamable HTTP MCP · Zero background daemons</div>
             </div>
           </div>
           <span class="badge-ver">GUIL-1.0</span>
@@ -70,8 +71,8 @@
     </div>
 
     <div class="container metrics">
-      <div class="metric-card"><div class="val" style="color:var(--accent)">35</div><div class="lbl" data-i18n="m_mcp">Stateless MCP Tools</div></div>
-      <div class="metric-card"><div class="val" style="color:var(--accent-2)">116 / 116</div><div class="lbl" data-i18n="m_tests">Workspace Tests Passing</div></div>
+      <div class="metric-card"><div class="val" style="color:var(--accent)">42</div><div class="lbl" data-i18n="m_mcp">MCP Tools (stdio + HTTP)</div></div>
+      <div class="metric-card"><div class="val" style="color:var(--accent-2)">128 / 128</div><div class="lbl" data-i18n="m_tests">Workspace Tests Passing</div></div>
       <div class="metric-card"><div class="val">~77ms</div><div class="lbl" data-i18n="m_lat">Median Recovery Latency</div></div>
       <div class="metric-card"><div class="val" style="color:var(--warn)">93.3%</div><div class="lbl" data-i18n="m_top5">Search Top-5 Recall</div></div>
       <div class="metric-card"><div class="val">0</div><div class="lbl" data-i18n="m_daemons">Background Daemons Needed</div></div>
@@ -81,16 +82,17 @@
   <section id="simulator">
     <div class="container">
       <div class="section-head">
-        <h2 data-i18n="sim_title">See VOS Think in Real Output</h2>
-        <p data-i18n="sim_sub">Every command emits human-readable reports or token-compact single-line JSON (--compact --json) straight from SQLite + FTS5.</p>
+        <h2 data-i18n="sim_title">See VOS 3.0 Think in Real Output</h2>
+        <p data-i18n="sim_sub">Every command emits human-readable reports or token-compact single-line JSON (--compact --json) straight from SQLite + FTS5 + tree-sitter.</p>
       </div>
       <div class="sim-wrap">
         <div class="sim-tabs">
-          <button class="sim-tab active" type="button" data-sim="pack">vos pack</button>
+          <button class="sim-tab active" type="button" data-sim="pack">vos pack (KV-Cache)</button>
+          <button class="sim-tab" type="button" data-sim="repomap">vos repomap</button>
+          <button class="sim-tab" type="button" data-sim="callers">vos callers</button>
           <button class="sim-tab" type="button" data-sim="preflight">vos preflight</button>
           <button class="sim-tab" type="button" data-sim="guard">vos guard --strict</button>
-          <button class="sim-tab" type="button" data-sim="arch">vos archaeology</button>
-          <button class="sim-tab" type="button" data-sim="cal">vos calibrate</button>
+          <button class="sim-tab" type="button" data-sim="roi">vos roi</button>
           <button class="sim-tab" type="button" data-sim="ui">vos ui --once</button>
         </div>
         <div class="sim-body">
@@ -103,49 +105,110 @@
       </div>
     </div>
   </section>
+  <section id="lab">
+    <div class="container">
+      <div class="section-head">
+        <h2 data-i18n="lab_title">Interactive Token ROI &amp; Guardrail Lab</h2>
+        <p data-i18n="lab_sub">Estimate your prefix-stable KV-cache token savings and generate declarative vos.rules.toml architectural boundaries directly in the browser.</p>
+      </div>
+      <div class="lab-grid">
+        <div class="lab-card">
+          <span class="card-tag" data-i18n="calc_tag">KV-CACHE ROI CALCULATOR</span>
+          <h3 style="margin:6px 0 14px" data-i18n="calc_title">Prefix-Stable `vos pack` Savings Estimator</h3>
+          <div class="lab-field">
+            <label><span data-i18n="calc_turns">Agent turns per day</span><strong id="calcTurnsVal">60</strong></label>
+            <input id="calcTurns" type="range" min="10" max="300" step="10" value="60"/>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="calc_raw">Raw repo context without VOS (tokens/turn)</span><strong id="calcRawVal">28,000</strong></label>
+            <input id="calcRaw" type="range" min="8000" max="80000" step="2000" value="28000"/>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="calc_budget">VOS pack token budget</span><strong id="calcBudgetVal">2,000</strong></label>
+            <input id="calcBudget" type="range" min="600" max="6000" step="200" value="2000"/>
+          </div>
+          <div class="lab-stats">
+            <div class="lab-stat"><strong id="calcSavedDay">1.61M</strong><span data-i18n="calc_s1">Tokens Saved / Day</span></div>
+            <div class="lab-stat"><strong id="calcPrefixPct">76%</strong><span data-i18n="calc_s2">KV-Cache Prefix Stable</span></div>
+            <div class="lab-stat"><strong id="calcUsdMonth">$106</strong><span data-i18n="calc_s3">Est. Monthly Savings ($3/1M)</span></div>
+          </div>
+        </div>
+
+        <div class="lab-card">
+          <span class="card-tag" data-i18n="rule_tag">GUARDRAIL GENERATOR</span>
+          <h3 style="margin:6px 0 10px" data-i18n="rule_title">Declarative `vos.rules.toml` Builder</h3>
+          <div class="preset-row">
+            <button class="btn btn-ghost btn-sm" type="button" data-rule-preset="cli">CLI → No SQL</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-rule-preset="core">Core → Pure Domain</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-rule-preset="ui">UI → No DB Driver</button>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="rule_id_lbl">Rule ID</span></label>
+            <input id="ruleId" type="text" value="cli-no-direct-sqlite"/>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="rule_from_lbl">Source layer glob (from)</span></label>
+            <input id="ruleFrom" type="text" value="apps/vos-cli/**"/>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="rule_forbid_lbl">Forbidden dependencies (comma-separated)</span></label>
+            <input id="ruleForbid" type="text" value="rusqlite, crates/vos-store/src/batch.rs"/>
+          </div>
+          <div class="lab-field">
+            <label><span data-i18n="rule_reason_lbl">Architectural reason</span></label>
+            <input id="ruleReason" type="text" value="CLI layer only parses arguments and formats output; keep SQL inside vos-store."/>
+          </div>
+          <div class="wiki-code-wrap" style="margin-bottom:0">
+            <button class="copy-btn" type="button" onclick="copyText(this, document.getElementById('ruleTomlOut').textContent)">Copy</button>
+            <pre id="ruleTomlOut"></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <section id="features">
     <div class="container">
       <div class="section-head">
-        <h2 data-i18n="feat_title">Six Engines Inside One Single Binary</h2>
-        <p data-i18n="feat_sub">Designed around a strict guardrail: if deterministic SQLite, FTS5, and AST parsing solve it faster and cheaper than AI embeddings, do not add bloat.</p>
+        <h2 data-i18n="feat_title">Six Deterministic Engines Inside One Binary</h2>
+        <p data-i18n="feat_sub">Strict scope guardrail: if SQLite, FTS5, Personalized PageRank, and tree-sitter AST solve it faster and more reliably than cloud RAG, ship zero bloat.</p>
       </div>
       <div class="bento">
         <div class="card">
-          <span class="card-tag" data-i18n="f1_tag">CONTEXT COMPILER</span>
-          <h3 data-i18n="f1_title">Token-Budgeted `vos pack`</h3>
-          <p data-i18n="f1_desc">Solves a deterministic value-per-token knapsack over sessions, Git diff, facts, AST symbol slices, and 1-hop neighbors strictly within your --budget.</p>
-          <code class="cmd-chip">vos pack app "fix auth" --budget 2000 --raw</code>
+          <span class="card-tag" data-i18n="f1_tag">KV-CACHE COMPILER</span>
+          <h3 data-i18n="f1_title">Prefix-Stable `vos pack` &amp; PageRank RepoMap</h3>
+          <p data-i18n="f1_desc">Separates immutable architectural RepoMap + active facts before `&lt;!-- VOS_CACHE_BOUNDARY --&gt;` and volatile diffs after it for maximum LLM KV-cache reuse.</p>
+          <code class="cmd-chip">vos pack app "auth flow" --budget 2000 &amp;&amp; vos repomap app</code>
         </div>
         <div class="card">
           <span class="card-tag" data-i18n="f2_tag">SAFETY SHIELD</span>
-          <h3 data-i18n="f2_title">Blast Simulator &amp; Guardrails</h3>
-          <p data-i18n="f2_desc">Reverse-dependency impact analysis, auto-discovered minimal test commands, and declarative vos.rules.toml architectural boundaries enforced via --strict.</p>
+          <h3 data-i18n="f2_title">AST Call-Graph Blast &amp; Guardrails</h3>
+          <p data-i18n="f2_desc">Reverse-dependency &amp; symbol-caller impact simulation (`vos preflight`, `vos callers`), affected test discovery, and `vos.rules.toml` CI enforcement.</p>
           <code class="cmd-chip">vos preflight app src/lib.rs &amp;&amp; vos guard app --strict</code>
         </div>
         <div class="card">
-          <span class="card-tag" data-i18n="f3_tag">COGNITIVE BUS</span>
-          <h3 data-i18n="f3_title">Hash-Anchored Facts &amp; Leases</h3>
-          <p data-i18n="f3_desc">Facts carry SHA-256 content hashes and auto-flip to [Stale] when code changes. Time-bounded area leases and handoffs stop multi-agent edit collisions.</p>
-          <code class="cmd-chip">vos fact add "..." --file src/lib.rs</code>
+          <span class="card-tag" data-i18n="f3_tag">COGNITIVE BUS 2.0</span>
+          <h3 data-i18n="f3_title">Facts, Friction Memory &amp; `.vos/memory.jsonl`</h3>
+          <p data-i18n="f3_desc">SHA-256 anchored facts auto-flip to [Stale] when code changes, friction memory blocks repeat bugs, worktree leases prevent collisions, and Git JSONL sync shares memory.</p>
+          <code class="cmd-chip">vos friction add app --symptom "..." --avoid "..."</code>
         </div>
         <div class="card">
-          <span class="card-tag" data-i18n="f4_tag">FORENSICS &amp; AST</span>
-          <h3 data-i18n="f4_title">Archaeology &amp; Symbol Slicing</h3>
-          <p data-i18n="f4_desc">Trace Git co-change coupling, doc references, and exact Rust/Python/TS/JS/C/C++ function slices without running a language server daemon.</p>
-          <code class="cmd-chip">vos slice src/search.rs --symbol rank_hits</code>
+          <span class="card-tag" data-i18n="f4_tag">TREE-SITTER &amp; SCIP</span>
+          <h3 data-i18n="f4_title">cAST Chunking, Callers &amp; SCIP Import</h3>
+          <p data-i18n="f4_desc">Syntax-boundary AST extraction across Rust, TS/TSX, JS, Python, Go, and C/C++, plus compiler-exact `vos index --scip` ingestion without running an LSP daemon.</p>
+          <code class="cmd-chip">vos callers rank_hits --project app</code>
         </div>
         <div class="card">
-          <span class="card-tag" data-i18n="f5_tag">RECOVERY ENGINE</span>
-          <h3 data-i18n="f5_title">Self-Calibrating Telemetry</h3>
-          <p data-i18n="f5_desc">Computes empirical false-alarm and missed-difficulty rates across your completed work_sessions to tune recovery scoring automatically.</p>
-          <code class="cmd-chip">vos continue app &amp;&amp; vos calibrate</code>
+          <span class="card-tag" data-i18n="f5_tag">MCP 3.0 TRANSPORT</span>
+          <h3 data-i18n="f5_title">Stdio, Streamable HTTP &amp; `--profile core`</h3>
+          <p data-i18n="f5_desc">42 MCP tools + Resources + Prompts over stdio or `vos mcp --http 127.0.0.1:4174` with Bearer auth, or 8 low-overhead core tools + `vos_discover`.</p>
+          <code class="cmd-chip">vos mcp --http 127.0.0.1:4174 --profile core</code>
         </div>
         <div class="card">
-          <span class="card-tag" data-i18n="f6_tag">VISUALIZATION</span>
-          <h3 data-i18n="f6_title">On-Demand Constellation HUD</h3>
-          <p data-i18n="f6_desc">Run `vos ui` for a zero-dependency local SVG portfolio map with drill-down from workspace to AST symbol, or `vos ui --once` right in the terminal.</p>
-          <code class="cmd-chip">vos ui --port 4173</code>
+          <span class="card-tag" data-i18n="f6_tag">CONSTELLATION HUD 2.0</span>
+          <h3 data-i18n="f6_title">Interactive SVG Blast Graph &amp; ROI Telemetry</h3>
+          <p data-i18n="f6_desc">Run `vos ui` for an on-demand localhost SVG dependency graph, live Cognitive Bus &amp; Token ROI dashboard (`vos roi`), and PageRank RepoMap inspector.</p>
+          <code class="cmd-chip">vos ui --port 4173 &amp;&amp; vos roi</code>
         </div>
       </div>
     </div>
@@ -154,43 +217,43 @@
   <section id="compare">
     <div class="container">
       <div class="section-head">
-        <h2 data-i18n="cmp_title">Why VOS Has No Direct Peer</h2>
-        <p data-i18n="cmp_sub">Honest architectural trade-offs versus common memory and search stacks.</p>
+        <h2 data-i18n="cmp_title">Why VOS 3.0 Has No Direct Peer</h2>
+        <p data-i18n="cmp_sub">Transparent engineering comparison against static agent notes and heavy vector RAG stacks.</p>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th data-i18n="cmp_h1">Capability</th>
-              <th data-i18n="cmp_h2">VOS (2.0.0)</th>
-              <th data-i18n="cmp_h3">AI Chat Memory / Prose Notes</th>
-              <th data-i18n="cmp_h4">Vector RAG / Embeddings</th>
+              <th data-i18n="cmp_h2">VOS (3.0.0)</th>
+              <th data-i18n="cmp_h3">AI Chat Memory / CLAUDE.md</th>
+              <th data-i18n="cmp_h4">Vector RAG / Cloud Embeddings</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td data-en="Staleness Detection" data-ru="Контроль устаревания">Staleness Detection</td>
-              <td class="vos-col" data-en="SHA-256 hash-anchored -> auto [Stale]" data-ru="SHA-256 привязка к файлу -> авто [Stale]">SHA-256 hash-anchored -> auto [Stale]</td>
-              <td data-en="Silent rot when code evolves" data-ru="Тихо устаревает при правках">Silent rot when code evolves</td>
+              <td data-en="Staleness &amp; Anti-Repeat Friction" data-ru="Контроль устаревания и анти-грабли">Staleness &amp; Anti-Repeat Friction</td>
+              <td class="vos-col" data-en="SHA-256 anchored facts + `vos friction` warnings" data-ru="SHA-256 привязка фактов + `vos friction`">SHA-256 anchored facts + `vos friction` warnings</td>
+              <td data-en="Silent prose rot when code evolves" data-ru="Тихо устаревает при правках">Silent prose rot when code evolves</td>
               <td data-en="Opaque chunk drift" data-ru="Непрозрачный дрейф чанков">Opaque chunk drift</td>
             </tr>
             <tr>
-              <td data-en="Pre-Edit Impact &amp; Boundary Rules" data-ru="Оценка взрыва и границы архитектуры">Pre-Edit Impact &amp; Boundary Rules</td>
-              <td class="vos-col" data-en="Graph BFS + co-change + vos.rules.toml" data-ru="Граф BFS + co-change + vos.rules.toml">Graph BFS + co-change + vos.rules.toml</td>
+              <td data-en="AST Call-Graph &amp; Boundary Rules" data-ru="AST-граф вызовов и границы слоёв">AST Call-Graph &amp; Boundary Rules</td>
+              <td class="vos-col" data-en="`tree-sitter` callers, SCIP &amp; `vos guard --strict`" data-ru="`tree-sitter` вызовы, SCIP и `vos guard --strict`">`tree-sitter` callers, SCIP &amp; `vos guard --strict`</td>
               <td data-en="None" data-ru="Отсутствует">None</td>
-              <td data-en="Graph-blind similarity only" data-ru="Только схожесть без графа">Graph-blind similarity only</td>
+              <td data-en="Graph-blind cosine similarity" data-ru="Только косинусная близость без графа">Graph-blind cosine similarity</td>
             </tr>
             <tr>
-              <td data-en="Strict LLM Token Budgeting" data-ru="Жёсткий бюджет токенов">Strict LLM Token Budgeting</td>
-              <td class="vos-col" data-en="Deterministic knapsack (`vos pack --budget`)" data-ru="Детерминированный рюкзак (`vos pack --budget`)">Deterministic knapsack (`vos pack --budget`)</td>
-              <td data-en="Dumps huge prose files" data-ru="Сбрасывает длинные простыни">Dumps huge prose files</td>
-              <td data-en="Unranked fixed-chunk bloat" data-ru="Много шума от лишних чанков">Unranked fixed-chunk bloat</td>
+              <td data-en="KV-Cache &amp; Token Budgeting" data-ru="KV-кэш и бюджет токенов">KV-Cache &amp; Token Budgeting</td>
+              <td class="vos-col" data-en="Prefix-stable `VOS_CACHE_BOUNDARY` + PageRank RepoMap" data-ru="Стабильный префикс `VOS_CACHE_BOUNDARY` + PageRank">Prefix-stable `VOS_CACHE_BOUNDARY` + PageRank RepoMap</td>
+              <td data-en="Dumps huge unbudgeted prose files" data-ru="Сбрасывает длинные простыни">Dumps huge unbudgeted prose files</td>
+              <td data-en="Cache-hostile random top-k chunks" data-ru="Ломает KV-кэш случайным порядком чанков">Cache-hostile random top-k chunks</td>
             </tr>
             <tr>
-              <td data-en="Runtime Footprint &amp; Privacy" data-ru="Ресурсы и приватность">Runtime Footprint &amp; Privacy</td>
-              <td class="vos-col" data-en="Single Rust binary, SQLite, 0 daemons" data-ru="Один бинарник Rust, SQLite, 0 демонов">Single Rust binary, SQLite, 0 daemons</td>
-              <td data-en="Usually cloud API locked" data-ru="Обычно завязано на облачный API">Usually cloud API locked</td>
-              <td data-en="Heavy Python/GPU/vector servers" data-ru="Тяжёлые серверы/GPU/индексы">Heavy Python/GPU/vector servers</td>
+              <td data-en="MCP Transport &amp; Git Team Sync" data-ru="MCP-транспорт и Git-синхронизация">MCP Transport &amp; Git Team Sync</td>
+              <td class="vos-col" data-en="42 tools (stdio + Streamable HTTP) + `.vos/memory.jsonl`" data-ru="42 тула (stdio + Streamable HTTP) + `.vos/memory.jsonl`">42 tools (stdio + Streamable HTTP) + `.vos/memory.jsonl`</td>
+              <td data-en="Manual markdown merge conflicts" data-ru="Ручные конфликты в markdown">Manual markdown merge conflicts</td>
+              <td data-en="Heavy external vector servers" data-ru="Тяжёлые внешние векторные серверы">Heavy external vector servers</td>
             </tr>
           </tbody>
         </table>
@@ -201,17 +264,24 @@
   <section id="install">
     <div class="container">
       <div class="section-head">
-        <h2 data-i18n="install_title">Ready in 60 Seconds</h2>
-        <p data-i18n="install_sub">One Rust binary, one local SQLite file (~/.vos/vos.db), instant MCP wiring for Claude Code, Cursor, VS Code, Gemini CLI, and Antigravity.</p>
+        <h2 data-i18n="install_title">Zero-Friction Install in 30 Seconds</h2>
+        <p data-i18n="install_sub">Prebuilt binaries for Windows/macOS/Linux, `npx -y @glk-dev/vos-mcp`, Cargo install, and automatic Claude/Cursor/VS Code/Antigravity hook wiring (`vos init --hooks`).</p>
       </div>
       <div class="wiki-code-wrap">
         <button class="copy-btn" type="button" onclick="copyText(this, document.getElementById('qsCode').textContent)">Copy</button>
-        <pre id="qsCode">cargo install --git https://github.com/GLK-Dev/VOS vos-cli
-vos init . --name my-app
-vos continue my-app --json --compact
+        <pre id="qsCode"># macOS / Linux (one-line binary installer)
+curl -fsSL https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.sh | sh
+
+# Windows PowerShell (one-line binary installer)
+irm https://raw.githubusercontent.com/GLK-Dev/VOS/main/install/install.ps1 | iex
+
+# Or install from source via Cargo
+cargo install --git https://github.com/GLK-Dev/VOS vos-cli
+
+# Initialize repository + Claude/Git hooks + MCP configs
+vos init . --name my-app --hooks
 vos pack my-app "implement checkout guard" --budget 2000 --raw
-vos guard my-app --strict
-vos ui</pre>
+vos mcp --http 127.0.0.1:4174 --profile core</pre>
       </div>
     </div>
   </section>
@@ -223,11 +293,11 @@ vos ui</pre>
         <div>
           <span class="card-tag">OPEN ENGINEERING · GUIL-1.0</span>
           <h3 style="margin:0 0 6px;font-size:20px" data-i18n="creator_title">Crafted by Vitaly Golik (GLK-Dev)</h3>
-          <p style="margin:0;color:var(--muted)" data-i18n="creator_desc">VOS was built to solve real multi-repository context loss: deterministic orientation before you write the first line of code, strict token budgets for both local and frontier coding agents, and transparent engineering safety under GUIL-1.0.</p>
+          <p style="margin:0;color:var(--muted)" data-i18n="creator_desc">VOS was engineered to eliminate multi-repository context loss: deterministic orientation before editing code, KV-cache-friendly token budgets for frontier and local agents, and verifiable architectural safety under GUIL-1.0.</p>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <a class="btn btn-primary btn-sm" href="https://github.com/GLK-Dev/VOS" target="_blank" rel="noopener" data-i18n="creator_btn1">Explore GitHub Repo</a>
-          <a class="btn btn-ghost btn-sm" href="wiki.html" data-i18n="creator_btn2">Read Full Wiki</a>
+          <a class="btn btn-ghost btn-sm" href="wiki.html" data-i18n="creator_btn2">Read Full 3.0 Wiki</a>
         </div>
       </div>
     </div>
@@ -236,12 +306,12 @@ vos ui</pre>
 
 <footer>
   <div class="container footer-inner">
-    <div><strong>VOS v2.0.0</strong> · Velocity Orientation System · Licensed under <a href="https://github.com/GLK-Dev/VOS/blob/main/LICENSE.md" target="_blank" rel="noopener">GUIL-1.0</a></div>
+    <div><strong>VOS v3.0.0</strong> · Velocity Orientation System · Licensed under <a href="https://github.com/GLK-Dev/VOS/blob/main/LICENSE.md" target="_blank" rel="noopener">GUIL-1.0</a></div>
     <div style="display:flex;gap:16px;flex-wrap:wrap">
-      <a href="wiki.html">Wiki</a>
-      <a href="wiki.html#mcp-reference">35 MCP Tools</a>
-      <a href="wiki.html#blast-guardrails">vos.rules.toml</a>
-      <a href="https://github.com/GLK-Dev/VOS/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="wiki.html">Wiki 3.0</a>
+      <a href="https://github.com/GLK-Dev/VOS" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/GLK-Dev/VOS/blob/main/SPEC.md" target="_blank" rel="noopener">SPEC.md</a>
+      <a href="https://github.com/GLK-Dev/VOS/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
     </div>
   </div>
 </footer>

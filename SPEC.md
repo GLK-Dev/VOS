@@ -156,11 +156,11 @@ Global flag: `--db <path>` (or `VOS_DB` env var, defaulting to `~/.vos/vos.db`).
 
 ---
 
-## 7. VOS 1.1 – 1.2 Extensions (Implemented)
+## 7. VOS 1.1 – 3.0 Extensions (Implemented)
 
-Beyond the canonical v0.1 baseline above, VOS 1.2 includes the following additive migrations, commands, and agent integrations:
+Beyond the canonical v0.1 baseline above, VOS 3.0 includes the following additive migrations, commands, and agent integrations:
 
-- **Migrations:** `0001_init.sql`, `0002_noise.sql`, `0003_benchmark_history.sql`, `0004_relations.sql`, `0005_snapshots_and_sessions.sql`, `0006_symbols.sql`, `0007_cognitive_bus.sql`.
+- **Migrations:** `0001_init.sql`, `0002_noise.sql`, `0003_benchmark_history.sql`, `0004_relations.sql`, `0005_snapshots_and_sessions.sql`, `0006_symbols.sql`, `0007_cognitive_bus.sql`, `0008_roi_metrics.sql`, `0009_friction_and_sync.sql`, `0010_ast_calls_and_semantic.sql`.
 - **Insight, Snapshot & Workflow Commands:** `vos init`, `vos watch`, `vos archaeology`, `vos slice`, `vos symbols`, `vos fact`, `vos claim`, `vos release`, `vos handoff`, `vos recall`, `vos preflight`, `vos affected-tests`, `vos guard`, `vos pack`, `vos calibrate`, `vos ui`, `vos roi`, `vos repomap`, `vos friction`, `vos sync`, `vos callers`, `vos graph`, `vos ownership`, `vos coverage`, `vos snapshot [--all]`, `vos compare-snapshot`, `vos drift [--all]`, `vos session start|stop|list|stats`.
 - **Git Recovery Context:** `vos status` and `vos continue` attach deterministic `GitContext` (current branch, dirty counters, last commit hash/subject/timestamp) when a project root resides in a Git repository.
-- **Agent Optimization & MCP:** global `--compact` single-line projected JSON, structured `{"error": "..."}` output on `stderr` under `--json`, and `vos mcp` (stateless newline-delimited JSON-RPC 2.0 server in `crates/vos-mcp`).
+- **Agent Optimization & MCP:** global `--compact` single-line projected JSON, structured `{"error": "..."}` output on `stderr` under `--json`, and `vos mcp` (stateless stdio and Streamable HTTP `--http <HOST:PORT>` JSON-RPC 2.0 MCP server in `crates/vos-mcp` exposing 42 tools, `--profile core`, Resources, and Prompts).

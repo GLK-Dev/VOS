@@ -1,0 +1,33 @@
+{
+  "name": "@glk-dev/vos-mcp",
+  "version": "3.0.0",
+  "description": "Zero-dependency npx MCP launcher for VOS (stdio & Streamable HTTP Project Memory OS)",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "author": "Vitaly Golik (GLK-Dev)",
+  "homepage": "https://glk-dev.github.io/VOS/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/GLK-Dev/VOS.git",
+    "directory": "npm/vos-mcp"
+  },
+  "bin": {
+    "vos-mcp": "./bin/vos-mcp.js"
+  },
+  "files": [
+    "bin/vos-mcp.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "vos",
+    "project-memory",
+    "sqlite",
+    "fts5",
+    "tree-sitter",
+    "repomap"
+  ]
+}

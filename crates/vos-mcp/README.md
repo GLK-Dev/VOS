@@ -1,6 +1,6 @@
 # vos-mcp
 
-Stateless stdio **Model Context Protocol (MCP)** server crate for VOS (Velocity Orientation System).
+Stateless stdio & Streamable HTTP **Model Context Protocol (MCP)** server crate for VOS (Velocity Orientation System, 3.0.0).
 
 ## Architecture
 
