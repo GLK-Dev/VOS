@@ -73,3 +73,49 @@ fn fixture_search_benchmark_meets_accuracy_bar() {
         .expect("run regression checks");
     assert_eq!(reg_report.top3_passed, reg_report.top3_total);
 }
+
+#[test]
+fn suite_project_scope_excludes_unrelated_projects() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let mut store = Store::open_in_memory().expect("in-memory store");
+    for name in ["inscope", "intruder"] {
+        let dir = root.path().join(name);
+        std::fs::create_dir_all(&dir).expect("create project dir");
+        std::fs::write(
+            dir.join("ARCHITECTURE.md"),
+            format!(
+                "# Architecture of {name}\n\nThe architecture layers and architecture rules.\n"
+            ),
+        )
+        .expect("write doc");
+        store
+            .create_project(name, Some(&dir), None)
+            .expect("create project");
+        vos_indexer::index_path(&mut store, &dir, Some(name)).expect("index project");
+    }
+
+    let suite = vos_core::SearchBenchmarkSuite {
+        projects: vec!["InScope".to_string()],
+        cases: vec![vos_core::SearchBenchmarkCase {
+            query: "architecture".to_string(),
+            category: Some("Architecture".to_string()),
+            project: None,
+            expected_top1: vec!["ARCHITECTURE.md".to_string()],
+            expected_top3: Vec::new(),
+            expected_top5: Vec::new(),
+            expected_projects: vec!["inscope".to_string()],
+        }],
+    };
+
+    let scoped = store
+        .run_search_benchmark_suite(&suite)
+        .expect("scoped benchmark");
+    assert_eq!(scoped.cases[0].returned_hits, 1);
+    assert_eq!(scoped.cases[0].cross_project_total, 1);
+    assert_eq!(scoped.cases[0].cross_project_matched, 1);
+
+    let unscoped = store
+        .run_search_benchmark(&suite.cases)
+        .expect("unscoped benchmark");
+    assert_eq!(unscoped.cases[0].returned_hits, 2);
+}

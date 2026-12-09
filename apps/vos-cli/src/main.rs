@@ -22,7 +22,7 @@ fn is_compact_json() -> bool {
     COMPACT_JSON.load(Ordering::Relaxed)
 }
 use vos_indexer::{IndexOptions, InitOptions, WatchOptions, index_path_with_options, init_project, watch_path_with_options};
-use vos_store::{FrictionInput, HandoffInput, SearchFilters, Store, load_benchmark_cases, render_constellation_ascii};
+use vos_store::{FrictionInput, HandoffInput, SearchFilters, Store, load_benchmark_suite, render_constellation_ascii};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum CliMcpProfile {
@@ -3576,8 +3576,8 @@ fn handle_benchmark(store: &Store, action: BenchmarkCommands, json: bool) -> Res
             min_top5,
             min_mrr,
         } => {
-            let cases = load_benchmark_cases(&config)?;
-            let report = store.run_search_benchmark(&cases)?;
+            let suite = load_benchmark_suite(&config)?;
+            let report = store.run_search_benchmark_suite(&suite)?;
             let saved_run_id = if save {
                 let suite_name = config
                     .file_name()

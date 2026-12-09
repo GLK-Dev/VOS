@@ -13,6 +13,12 @@ Phase A (`v3.1`) MCP 2026-07-28 dual-generation protocol support:
 - **`resources/templates/list`** exposes the `vos://project/{name}/{view}` template.
 - **Conformance tests:** stateless and legacy generation suites, an HTTP header-validation test, and a deterministic `tools/list` snapshot (`crates/vos-mcp/tests/snapshots/tools_list_full.txt`).
 
+Phase B (`v3.2`) benchmark hygiene:
+
+- **Hermetic benchmark corpus scope (`SearchBenchmarkSuite`, `load_benchmark_suite`, `run_search_benchmark_suite`):** A benchmark YAML can now be a mapping with `projects: [...]` and `cases: [...]`. Unscoped queries then rank only hits from the listed projects, so registering unrelated repositories in the live database cannot shift the metrics. The legacy plain-list format still loads unchanged.
+- **Root cause of the live MRR drop (0.699 < 0.75 gate):** It was not a ranking regression. Repositories registered after the live suite was written (for example `ARCHITECTURE.md` from three other projects) took the top-5 slots. With the scope applied, the live suite scores MRR 0.763, Top-1 3/3, Top-3 19/19, Top-5 43/45. Two genuine misses remain (`clippy`, `active area`).
+- **Sprint #17 (`tortor`)** now asserts that coverage telemetry is present instead of a fixed `Documentation Health: Low`, because the live repository gained documentation and now honestly reports `Partial`.
+
 ## [3.0.0] - 2026-12-09
 
 Sprint D (`v3.0`) Streamable HTTP MCP Transport, Constellation HUD 2.0, Zero-Friction Distribution & Website/Wiki 3.0:

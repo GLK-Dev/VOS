@@ -5,24 +5,91 @@ use rusqlite::params;
 use vos_core::util::now_unix;
 use vos_core::{
     BenchmarkRunRecord, CategoryBenchmarkStats, SearchBenchmarkCase, SearchBenchmarkCaseResult,
-    SearchBenchmarkReport, SearchHit,
+    SearchBenchmarkReport, SearchBenchmarkSuite, SearchHit,
 };
 
 use crate::{Store, StoreError};
 
-/// Parses a YAML search benchmark specification file.
+/// Candidate pool fetched per query before a suite corpus scope is applied.
+const SCOPED_POOL: usize = 200;
+
+/// Parses a YAML search benchmark specification file, ignoring any corpus scope.
 pub fn load_benchmark_cases(path: &Path) -> Result<Vec<SearchBenchmarkCase>, StoreError> {
+    Ok(load_benchmark_suite(path)?.cases)
+}
+
+/// Parses a YAML search benchmark suite.
+///
+/// Accepts either a bare list of cases (legacy format) or a mapping with an optional
+/// `projects` corpus scope and a `cases` list.
+pub fn load_benchmark_suite(path: &Path) -> Result<SearchBenchmarkSuite, StoreError> {
     let raw = std::fs::read_to_string(path)?;
-    serde_yaml::from_str(&raw)
-        .map_err(|err| StoreError::InvalidInput(format!("invalid benchmark YAML: {err}")))
+    parse_benchmark_suite(&raw)
+}
+
+fn parse_benchmark_suite(raw: &str) -> Result<SearchBenchmarkSuite, StoreError> {
+    let invalid =
+        |err: serde_yaml::Error| StoreError::InvalidInput(format!("invalid benchmark YAML: {err}"));
+    let value: serde_yaml::Value = serde_yaml::from_str(raw).map_err(invalid)?;
+    if value.is_sequence() {
+        let cases = serde_yaml::from_value(value).map_err(invalid)?;
+        return Ok(SearchBenchmarkSuite {
+            projects: Vec::new(),
+            cases,
+        });
+    }
+    serde_yaml::from_value(value).map_err(invalid)
 }
 
 impl Store {
+    /// Evaluates a benchmark suite, honoring its `projects` corpus scope for unscoped cases.
+    pub fn run_search_benchmark_suite(
+        &self,
+        suite: &SearchBenchmarkSuite,
+    ) -> Result<SearchBenchmarkReport, StoreError> {
+        self.run_search_benchmark_scoped(&suite.cases, &suite.projects)
+    }
+
     /// Evaluates benchmark queries and computes Top-K accuracy, MRR, noise rate, and cross-project recall.
     pub fn run_search_benchmark(
         &self,
         cases: &[SearchBenchmarkCase],
     ) -> Result<SearchBenchmarkReport, StoreError> {
+        self.run_search_benchmark_scoped(cases, &[])
+    }
+
+    /// Runs one benchmark query: per-case project wins, else the suite scope filters the ranking.
+    fn benchmark_hits(
+        &self,
+        case: &SearchBenchmarkCase,
+        scope: &HashSet<String>,
+    ) -> Result<Vec<SearchHit>, StoreError> {
+        if case.project.is_some() || scope.is_empty() {
+            return self.search(&case.query, case.project.as_deref(), 5);
+        }
+        let mut hits: Vec<SearchHit> = self
+            .search(&case.query, None, SCOPED_POOL)?
+            .into_iter()
+            .filter(|h| {
+                h.project_name
+                    .as_deref()
+                    .is_some_and(|p| scope.contains(&p.to_lowercase()))
+            })
+            .collect();
+        hits.truncate(5);
+        Ok(hits)
+    }
+
+    fn run_search_benchmark_scoped(
+        &self,
+        cases: &[SearchBenchmarkCase],
+        scope_projects: &[String],
+    ) -> Result<SearchBenchmarkReport, StoreError> {
+        let scope: HashSet<String> = scope_projects
+            .iter()
+            .map(|p| p.trim().to_lowercase())
+            .filter(|p| !p.is_empty())
+            .collect();
         let mut results = Vec::with_capacity(cases.len());
         let mut top1_passed = 0_usize;
         let mut top1_total = 0_usize;
@@ -44,7 +111,7 @@ impl Store {
                 .category
                 .clone()
                 .unwrap_or_else(|| "Uncategorized".to_string());
-            let hits = self.search(&case.query, case.project.as_deref(), 5)?;
+            let hits = self.benchmark_hits(case, &scope)?;
 
             let case_noise = hits.iter().filter(|h| h.is_noise).count();
             noise_hits += case_noise;
@@ -300,4 +367,34 @@ fn matches_expected(hit: &SearchHit, expected: &[String]) -> bool {
             .to_lowercase();
         norm_actual == norm_exp || norm_actual.ends_with(&format!("/{norm_exp}"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_legacy_sequence_suite_without_scope() {
+        let suite = parse_benchmark_suite("- query: roadmap\n  category: Documentation\n")
+            .expect("legacy suite");
+        assert!(suite.projects.is_empty());
+        assert_eq!(suite.cases.len(), 1);
+        assert_eq!(suite.cases[0].query, "roadmap");
+    }
+
+    #[test]
+    fn parses_mapping_suite_with_scope() {
+        let raw = "projects: [vos, rustallm]\ncases:\n- query: kernel\n  category: Architecture\n";
+        let suite = parse_benchmark_suite(raw).expect("mapping suite");
+        assert_eq!(
+            suite.projects,
+            vec!["vos".to_string(), "rustallm".to_string()]
+        );
+        assert_eq!(suite.cases.len(), 1);
+    }
+
+    #[test]
+    fn rejects_scalar_suite() {
+        assert!(parse_benchmark_suite("just text").is_err());
+    }
 }

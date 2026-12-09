@@ -29,7 +29,7 @@ $readScenarios = @(
     @{ Id = 14; Project = "rustallm";    Task = "Bidirectional graph";         Args = @("graph", "rustallm", "--target", "transformer/mod.rs", "--direction", "both"); Expect = @("kv_cache.rs [rust_mod]", "src\lib.rs [rust_mod]") },
     @{ Id = 15; Project = "tortor";      Task = "Core module hub graph";       Args = @("graph", "tortor", "--target", "src/core/mod.rs");   Expect = @("assembler.rs [rust_mod]", "torrent.rs [rust_mod]") },
     @{ Id = 16; Project = "tortor";      Task = "High-activity drift";         Args = @("drift", "tortor");                                  Expect = @("[structural risk drift]", "src/core") },
-    @{ Id = 17; Project = "tortor";      Task = "Status coverage telemetry";   Args = @("status", "tortor");                                 Expect = @("Documentation Health: Low", "Dependency hubs:") },
+    @{ Id = 17; Project = "tortor";      Task = "Status coverage telemetry";   Args = @("status", "tortor");                                 Expect = @("Documentation Health:", "Coverage:", "Dependency hubs:") },
     @{ Id = 18; Project = "auraclean";   Task = "Arch md/path graph";          Args = @("graph", "auraclean", "--target", "ARCHITECTURE.md"); Expect = @("lock_detector.rs [path_ref]") },
     @{ Id = 19; Project = "auraclean";   Task = "Config-safe drift";           Args = @("drift", "auraclean");                               Expect = @("Drift report: auraclean") },
     @{ Id = 20; Project = "auraclean";   Task = "Coverage ratio & areas";      Args = @("coverage", "auraclean");                            Expect = @("Coverage:   12.5%", "Partially Covered") },

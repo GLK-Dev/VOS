@@ -38,7 +38,7 @@ use vos_core::util::{canonicalize_path, is_path_within, new_id, now_unix};
 use vos_core::{DoctorReport, EventType, ObjectRecord, Project, ProjectSummary};
 
 pub use batch::{IndexBatch, RelationInput, UpsertObjectInput, UpsertOutcome};
-pub use benchmark::load_benchmark_cases;
+pub use benchmark::{load_benchmark_cases, load_benchmark_suite};
 pub use cognitive::HandoffInput;
 pub use friction::FrictionInput;
 pub use graph::ActiveObjectRef;

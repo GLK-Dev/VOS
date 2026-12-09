@@ -384,6 +384,18 @@ pub struct ProjectStart {
     pub open_questions: Vec<String>,
 }
 
+/// Search benchmark suite loaded from YAML: an optional corpus scope plus cases.
+///
+/// When `projects` is non-empty, unscoped cases only rank hits from those projects, so
+/// registering unrelated repositories in the live database cannot shift the metrics.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+pub struct SearchBenchmarkSuite {
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub cases: Vec<SearchBenchmarkCase>,
+}
+
 /// Single search benchmark case loaded from YAML.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SearchBenchmarkCase {
