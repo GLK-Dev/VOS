@@ -194,6 +194,10 @@ mandatory daemons, no LLM calls inside the core.
 2. **Integration packs**: a Claude Code plugin (hooks, `SessionStart` → `vos_continue`), a skills
    pack, a Cursor/Copilot rules generator, and Codex CLI config. `vos init --agent <name>` writes
    all of them.
+   **Done (2026-12-09), per-project part:** `vos init --agent claude|cursor|copilot|codex|all`
+   writes MCP entries, Claude hooks, Cursor/Copilot rule files, Codex `config.toml`, and VOS
+   blocks in `CLAUDE.md`/`AGENTS.md`. It is idempotent and keeps user-authored files. Setup takes
+   about 0.1 s. Not done yet: a distributable Claude Code plugin and a skills pack.
 3. **VS Code extension** (thin): status bar for session and ROI, plus a "why is this here" hover
    powered by `vos why`.
 4. **Team mode without a server**: Git-portable `.vos` sync with CRDT-style merge of facts and

@@ -10,7 +10,9 @@ use vos_core::compact::{
 };
 use vos_core::util::now_unix;
 use vos_core::{GraphDirection, ObjectKind};
-use vos_indexer::{IndexOptions, IndexReport, InitOptions, index_path_with_options, init_project};
+use vos_indexer::{
+    AgentTarget, IndexOptions, IndexReport, InitOptions, index_path_with_options, init_project,
+};
 use vos_store::{FrictionInput, HandoffInput, PlaybookOptions, SearchFilters, Store};
 
 use crate::McpError;
@@ -232,6 +234,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                     "index": { "type": "boolean", "description": "Index directory immediately (default: true)." },
                     "setup_mcp": { "type": "boolean", "description": "Scaffold .mcp.json and .vscode/mcp.json (default: true)." },
                     "hooks": { "type": "boolean", "description": "Scaffold Claude Code and Git hooks (default: false)." },
+                    "agents": { "type": "array", "items": { "type": "string" }, "description": "Agents to scaffold: claude, cursor, copilot, codex or all." },
                     "force": { "type": "boolean", "description": "Overwrite existing 'vos' MCP entries (default: false)." },
                     "no_ignore": { "type": "boolean", "description": "Include ignored files when indexing (default: false)." }
                 },
@@ -1346,6 +1349,18 @@ fn handle_init(store: &mut Store, args: &Value) -> Result<Value, McpError> {
     let setup_mcp = opt_bool(args, "setup_mcp")?.unwrap_or(true);
     let force = opt_bool(args, "force")?.unwrap_or(false);
     let no_ignore = opt_bool(args, "no_ignore")?.unwrap_or(false);
+    let agent_names: Vec<String> = match args.get("agents") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::String(s)) => vec![s.clone()],
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        Some(_) => return Err(McpError::InvalidParams("'agents' must be a string array".into())),
+    };
+    let agents = AgentTarget::parse_list(&agent_names)
+        .map_err(|e| McpError::InvalidParams(e.to_string()))?;
 
     let report = init_project(
         store,
@@ -1358,6 +1373,7 @@ fn handle_init(store: &mut Store, args: &Value) -> Result<Value, McpError> {
             setup_mcp,
             install_hooks: opt_bool(args, "hooks")?.unwrap_or(false),
             force,
+            agents,
         },
     )?;
 
@@ -1367,6 +1383,7 @@ fn handle_init(store: &mut Store, args: &Value) -> Result<Value, McpError> {
         "index_report": report.index_report.as_ref().map(|r| McpIndexReport::from_report(Some(report.project.name.clone()), r)),
         "mcp_configs": report.mcp_configs,
         "hook_configs": report.hook_configs,
+        "agent_configs": report.agent_configs,
     }))
 }
 

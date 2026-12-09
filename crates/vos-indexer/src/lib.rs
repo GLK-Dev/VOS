@@ -1,5 +1,6 @@
 //! Deterministic directory walker, text extractor, and single-transaction batch indexer for VOS.
 
+mod agents;
 mod ast;
 mod lang_refs;
 mod relations;
@@ -7,6 +8,7 @@ mod setup;
 mod symbols;
 mod watch;
 
+pub use agents::{AgentTarget, GENERATED_MARKER, agent_instructions};
 pub use setup::{InitOptions, InitReport, McpConfigStatus, init_project};
 pub use watch::{WatchEvent, WatchOptions, compute_tree_signature, watch_path_with_options};
 

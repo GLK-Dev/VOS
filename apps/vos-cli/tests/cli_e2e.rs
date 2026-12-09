@@ -1426,6 +1426,41 @@ fn cli_init_and_git_context_work_end_to_end() {
     }
 }
 #[test]
+fn cli_init_agent_all_scaffolds_every_agent_quickly() {
+    let tmp = TempDir::new().unwrap();
+    let db = tmp.path().join("vos.db");
+    let proj = tmp.path().join("agentproj");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::write(proj.join("src/lib.rs"), "pub fn ok() {}
+").unwrap();
+
+    let started = std::time::Instant::now();
+    let out = assert_vos_ok(
+        &db,
+        &["init", proj.to_str().unwrap(), "--agent", "all", "--json"],
+    );
+    // Phase E success metric: setting up a new agent takes well under 60 s.
+    assert!(started.elapsed().as_secs() < 60);
+    let val: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(val["agent_configs"].as_array().map(Vec::len), Some(5));
+    for rel in [
+        ".cursor/mcp.json",
+        ".cursor/rules/vos.mdc",
+        ".github/instructions/vos.instructions.md",
+        ".codex/config.toml",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".claude/settings.json",
+    ] {
+        assert!(proj.join(rel).is_file(), "missing {rel}");
+    }
+
+    let (ok, _, stderr) = run_vos(&db, &["init", proj.to_str().unwrap(), "--agent", "emacs"]);
+    assert!(!ok);
+    assert!(stderr.contains("unknown agent"));
+}
+
+#[test]
 fn cli_archaeology_symbols_and_slice_work_end_to_end() {
     let tmp = TempDir::new().unwrap();
     let db = tmp.path().join("vos.db");

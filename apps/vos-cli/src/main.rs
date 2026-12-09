@@ -308,6 +308,9 @@ enum Commands {
         /// Include files ignored by .gitignore / .vosignore.
         #[arg(long)]
         no_ignore: bool,
+        /// Scaffold a coding agent: claude, cursor, copilot, codex or all (repeatable, comma-separated).
+        #[arg(long = "agent", value_name = "NAME")]
+        agents: Vec<String>,
     },
     /// Watch a registered project or directory in the foreground and re-index on file changes.
     Watch {
@@ -1726,7 +1729,9 @@ fn execute_cli(cli: Cli) -> Result<()> {
             hooks,
             force,
             no_ignore,
+            agents,
         } => {
+            let agents = vos_indexer::AgentTarget::parse_list(&agents)?;
             let target_dir = path.unwrap_or_else(|| PathBuf::from("."));
             let report = init_project(
                 &mut store,
@@ -1739,6 +1744,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     setup_mcp: !no_mcp,
                     install_hooks: hooks,
                     force,
+                    agents,
                 },
             )?;
             let json_report = JsonInitReport {
@@ -1747,6 +1753,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 index_report: report.index_report.as_ref().map(JsonIndexReport::from),
                 mcp_configs: &report.mcp_configs,
                 hook_configs: &report.hook_configs,
+                agent_configs: &report.agent_configs,
             };
             if json {
                 return print_json(&json_report);
@@ -1778,6 +1785,12 @@ fn execute_cli(cli: Cli) -> Result<()> {
             if !report.hook_configs.is_empty() {
                 println!("Hook setup:");
                 for cfg in &report.hook_configs {
+                    println!("  - {} [{}]", cfg.path, cfg.status);
+                }
+            }
+            if !report.agent_configs.is_empty() {
+                println!("Agent setup:");
+                for cfg in &report.agent_configs {
                     println!("  - {} [{}]", cfg.path, cfg.status);
                 }
             }
@@ -4472,6 +4485,8 @@ struct JsonInitReport<'a> {
     mcp_configs: &'a [vos_indexer::McpConfigStatus],
     #[serde(skip_serializing_if = "<[vos_indexer::McpConfigStatus]>::is_empty")]
     hook_configs: &'a [vos_indexer::McpConfigStatus],
+    #[serde(skip_serializing_if = "<[vos_indexer::McpConfigStatus]>::is_empty")]
+    agent_configs: &'a [vos_indexer::McpConfigStatus],
 }
 
 #[derive(serde::Serialize)]

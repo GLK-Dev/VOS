@@ -82,6 +82,12 @@ Phase D (`v3.4`) stable pack identity:
 - **`PackedItem.ttl_ms`:** 3,600,000 ms for cache-stable items (rules, frames, symbols, search, unstale facts, frictions and repo map, tests other than `affected_tests:git`), and 0 for volatile ones.
 - **`ContextPack.prefix_hash` / `prefix_ttl_ms`:** With the stable prefix enabled, a digest of the emitted stable items (id + content hash, in order) identifies the KV-cache prefix. It stays the same when only volatile items change. `vos pack` prints it under the header.
 
+Phase E (`v4.0`) agent integration packs:
+
+- **`vos init --agent <claude|cursor|copilot|codex|all>`** (repeatable, comma-separated; MCP `vos_init` takes `agents`): Scaffolds each agent in its native format. `claude` writes `.mcp.json`, the `SessionStart` → `vos continue` and `PostToolUse` hooks, and a VOS block in `CLAUDE.md`. `cursor` writes `.cursor/mcp.json` and an always-applied `.cursor/rules/vos.mdc`. `copilot` writes `.vscode/mcp.json` and `.github/instructions/vos.instructions.md` (`applyTo: "**"`). `codex` writes a `[mcp_servers.vos]` table in `.codex/config.toml` and a VOS block in `AGENTS.md`.
+- **Safe re-runs:** Fully generated files carry a `generated-by: vos` marker and are never overwritten without it, even with `--force`. Shared files (`CLAUDE.md`, `AGENTS.md`, Codex `config.toml`) only get a delimited VOS block or table, and the rest of the file is kept. A second run reports every file as `unchanged`. Results are listed under `agent_configs` in the JSON report.
+- **Setup time:** `vos init --agent all` on a fresh project finishes in about 0.1 s, well under the 60 s target. A CLI end-to-end test checks this.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

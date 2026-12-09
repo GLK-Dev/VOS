@@ -9,6 +9,7 @@ use vos_core::util::canonicalize_path;
 use vos_core::{Project, VosError};
 use vos_store::{Store, StoreError};
 
+use crate::agents::{AgentTarget, write_agent_files};
 use crate::{IndexOptions, IndexReport, IndexerError, index_path_with_options};
 
 /// Options controlling idempotent project initialization in `init_project`.
@@ -22,6 +23,8 @@ pub struct InitOptions<'a> {
     pub setup_mcp: bool,
     pub install_hooks: bool,
     pub force: bool,
+    /// Coding agents to scaffold (MCP entry, hooks, instruction files); empty means none.
+    pub agents: Vec<AgentTarget>,
 }
 
 /// Result status for an individual MCP configuration file created or updated by `vos init`.
@@ -39,6 +42,7 @@ pub struct InitReport {
     pub index_report: Option<IndexReport>,
     pub mcp_configs: Vec<McpConfigStatus>,
     pub hook_configs: Vec<McpConfigStatus>,
+    pub agent_configs: Vec<McpConfigStatus>,
 }
 
 /// Idempotently registers a project directory, indexes it, and scaffolds `.mcp.json` and `.vscode/mcp.json`.
@@ -83,17 +87,25 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
             true,
             opts.force,
         )?);
+        if opts.agents.contains(&AgentTarget::Cursor) {
+            mcp_configs.push(ensure_mcp_config(
+                &root_path.join(".cursor").join("mcp.json"),
+                "mcpServers",
+                false,
+                opts.force,
+            )?);
+        }
     }
 
     let mut hook_configs = Vec::new();
-    if opts.install_hooks {
+    if opts.install_hooks || opts.agents.contains(&AgentTarget::Claude) {
         hook_configs.push(ensure_claude_hooks(
             &root_path.join(".claude").join("settings.json"),
             &project.name,
             opts.force,
         )?);
         let git_hooks_dir = root_path.join(".git").join("hooks");
-        if git_hooks_dir.is_dir() {
+        if opts.install_hooks && git_hooks_dir.is_dir() {
             hook_configs.push(ensure_git_hook(
                 &git_hooks_dir.join("post-commit"),
                 &project.name,
@@ -106,6 +118,14 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
             )?);
         }
     }
+
+    let agent_configs = write_agent_files(
+        &root_path,
+        &project.name,
+        &opts.agents,
+        opts.setup_mcp,
+        opts.force,
+    )?;
 
     let index_report = if opts.index {
         Some(index_path_with_options(
@@ -127,6 +147,7 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
         index_report,
         mcp_configs,
         hook_configs,
+        agent_configs,
     })
 }
 
@@ -532,6 +553,7 @@ mod tests {
                 setup_mcp: true,
                 install_hooks: false,
                 force: false,
+                agents: Vec::new(),
             },
         )
         .unwrap();
@@ -558,6 +580,7 @@ mod tests {
                 setup_mcp: true,
                 install_hooks: false,
                 force: false,
+                agents: Vec::new(),
             },
         )
         .unwrap();
@@ -586,6 +609,7 @@ mod tests {
                 setup_mcp: true,
                 install_hooks: false,
                 force: false,
+                agents: Vec::new(),
             },
         )
         .unwrap();
@@ -612,6 +636,7 @@ mod tests {
                 setup_mcp: false,
                 install_hooks: true,
                 force: false,
+                agents: Vec::new(),
             },
         )
         .unwrap();
@@ -630,9 +655,67 @@ mod tests {
                 setup_mcp: false,
                 install_hooks: true,
                 force: false,
+                agents: Vec::new(),
             },
         )
         .unwrap();
         assert!(second.hook_configs.iter().all(|c| c.status == "unchanged"));
+    }
+
+    #[test]
+    fn init_with_all_agents_scaffolds_every_target_idempotently() {
+        let tmp = TempDir::new().unwrap();
+        let proj = tmp.path().join("agentapp");
+        fs::create_dir_all(proj.join(".git/hooks")).unwrap();
+        fs::write(proj.join("AGENTS.md"), "# House rules
+").unwrap();
+        let mut store = Store::open_in_memory().unwrap();
+        let opts = |force| InitOptions {
+            path: &proj,
+            name: Some("agentapp"),
+            description: None,
+            index: false,
+            no_ignore: false,
+            setup_mcp: true,
+            install_hooks: false,
+            force,
+            agents: AgentTarget::ALL.to_vec(),
+        };
+
+        let first = init_project(&mut store, opts(false)).unwrap();
+        for rel in [
+            ".mcp.json",
+            ".vscode/mcp.json",
+            ".cursor/mcp.json",
+            ".cursor/rules/vos.mdc",
+            ".github/instructions/vos.instructions.md",
+            ".codex/config.toml",
+            ".claude/settings.json",
+            "CLAUDE.md",
+        ] {
+            assert!(proj.join(rel).is_file(), "missing {rel}");
+        }
+        // Claude agent installs the Claude hooks only, not git hooks.
+        assert_eq!(first.hook_configs.len(), 1);
+        assert!(!proj.join(".git/hooks/post-commit").exists());
+        let agents_md = fs::read_to_string(proj.join("AGENTS.md")).unwrap();
+        assert!(agents_md.starts_with("# House rules
+"));
+        assert!(agents_md.contains("vos_continue"));
+        let mdc = fs::read_to_string(proj.join(".cursor/rules/vos.mdc")).unwrap();
+        assert!(mdc.starts_with("---
+description:") && mdc.contains("alwaysApply: true"));
+
+        let second = init_project(&mut store, opts(false)).unwrap();
+        assert!(
+            second
+                .agent_configs
+                .iter()
+                .chain(&second.mcp_configs)
+                .chain(&second.hook_configs)
+                .all(|c| c.status == "unchanged"),
+            "{:?}",
+            second.agent_configs
+        );
     }
 }
