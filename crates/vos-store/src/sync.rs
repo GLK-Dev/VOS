@@ -165,11 +165,11 @@ impl Store {
                         f.status.as_str(),
                     );
                     self.conn.execute(
-                        "INSERT INTO facts (id, project_id, object_id, path, symbol, fact_text, anchor_hash, author, status, created_at, updated_at, verified_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                        "INSERT INTO facts (id, project_id, object_id, path, symbol, fact_text, anchor_hash, author, status, created_at, updated_at, verified_at, verification_evidence)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                         params![
                             f.id, proj.id, obj_id, f.path, f.symbol, f.fact_text,
-                            f.anchor_hash, f.author, status_str, f.created_at, now, f.verified_at
+                            f.anchor_hash, f.author, status_str, f.created_at, now, f.verified_at, f.evidence
                         ],
                     )?;
                     imported_count += 1;

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use vos_core::compact::compact_path;
-use vos_core::{ContextPack, GraphDirection, PackedItem};
+use vos_core::{ContextPack, FactStatus, GraphDirection, PackedItem};
 
 use crate::{SearchFilters, Store, StoreError, is_relevant_coverage};
 
@@ -189,8 +189,14 @@ impl Store {
             );
         }
 
-        // 3. Verified / Stale hash-anchored facts.
+        // 3. Verified hash-anchored facts. Proposed and stale facts stay out of
+        //    the pack until verified; they are only counted.
+        let mut unverified_facts = 0usize;
         for fact in self.list_facts(Some(project_name), false, 30)? {
+            if fact.status != FactStatus::Active {
+                unverified_facts += 1;
+                continue;
+            }
             let path = fact.path.as_deref().map(|p| compact_path(p, root));
             let hay = format!(
                 "{} {} {}",
@@ -455,6 +461,14 @@ impl Store {
         } else {
             String::new()
         };
+        let abstain_note = if unverified_facts > 0 {
+            format!(
+                "{abstain_note}Unverified facts withheld: {unverified_facts} (proposed or stale; `vos fact list`, then `vos fact verify <id> --evidence ...`).
+"
+            )
+        } else {
+            abstain_note
+        };
         let md = if prefix_stable {
             let mut out = format!("# VOS Context Pack: `{}`\nGoal: {}\n{abstain_note}", cont.resume.project.name, clean_goal);
             let mut emitted_boundary = false;
@@ -501,6 +515,7 @@ impl Store {
             omitted_count,
             no_relevant_memory,
             goal_term_coverage,
+            unverified_facts,
             items: selected,
             rendered_markdown: md,
         })
@@ -674,5 +689,19 @@ mod tests {
         assert!(unrelated.no_relevant_memory);
         assert!(unrelated.goal_term_coverage < MIN_RELEVANT_TERM_COVERAGE);
         assert!(unrelated.rendered_markdown.contains("No relevant memory"));
+
+        // Verification gate: a proposed fact is withheld until verified with evidence.
+        let proposed = store
+            .propose_fact(Some("web"), "route_request strips trailing slashes", Some("src/router.rs"), None, Some("agent"))
+            .unwrap();
+        let gated = store.compile_context_pack("web", "route_request api", 1500).unwrap();
+        assert_eq!(gated.unverified_facts, 1);
+        assert!(!gated.items.iter().any(|i| i.id == format!("fact:{}", proposed.id)));
+        assert!(gated.rendered_markdown.contains("Unverified facts withheld: 1"));
+
+        store.verify_fact(&proposed.id, "test:cargo test router").unwrap();
+        let opened = store.compile_context_pack("web", "route_request api", 1500).unwrap();
+        assert_eq!(opened.unverified_facts, 0);
+        assert!(opened.items.iter().any(|i| i.id == format!("fact:{}", proposed.id)));
     }
 }

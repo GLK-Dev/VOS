@@ -107,7 +107,7 @@ impl<'conn> IndexBatch<'conn> {
                 insert_chunks(&self.tx, &obj_id, &input.chunks)?;
 
                 let mut stale_facts = self.tx.prepare_cached(
-                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status = 'active' AND anchor_hash IS NOT NULL AND anchor_hash != ?3",
+                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status IN ('active', 'proposed') AND anchor_hash IS NOT NULL AND anchor_hash != ?3",
                 )?;
                 stale_facts.execute(params![self.now, obj_id, input.content_hash])?;
                 let mut stale_frictions = self.tx.prepare_cached(
@@ -190,7 +190,7 @@ impl<'conn> IndexBatch<'conn> {
                 insert_chunks(&self.tx, &obj_id, &input.chunks)?;
 
                 let mut stale_facts = self.tx.prepare_cached(
-                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status = 'active' AND anchor_hash IS NOT NULL AND anchor_hash != ?3",
+                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status IN ('active', 'proposed') AND anchor_hash IS NOT NULL AND anchor_hash != ?3",
                 )?;
                 stale_facts.execute(params![self.now, obj_id, input.content_hash])?;
                 let mut stale_frictions = self.tx.prepare_cached(
@@ -263,7 +263,7 @@ impl<'conn> IndexBatch<'conn> {
                 del_sym.execute(params![obj_id])?;
 
                 let mut stale_facts = self.tx.prepare_cached(
-                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status = 'active'",
+                    "UPDATE facts SET status = 'stale', updated_at = ?1 WHERE object_id = ?2 AND status IN ('active', 'proposed')",
                 )?;
                 stale_facts.execute(params![self.now, obj_id])?;
                 let mut stale_frictions = self.tx.prepare_cached(

@@ -39,7 +39,7 @@ use vos_core::{DoctorReport, EventType, ObjectRecord, Project, ProjectSummary};
 
 pub use batch::{IndexBatch, RelationInput, UpsertObjectInput, UpsertOutcome};
 pub use benchmark::{load_benchmark_cases, load_benchmark_suite};
-pub use cognitive::HandoffInput;
+pub use cognitive::{HandoffInput, USER_EVIDENCE};
 pub use friction::FrictionInput;
 pub use graph::ActiveObjectRef;
 pub use guard::{GuardRule, parse_vos_rules_toml};
@@ -88,6 +88,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0010_ast_calls_and_semantic",
         include_str!("../../../migrations/0010_ast_calls_and_semantic.sql"),
+    ),
+    (
+        "0011_fact_verification",
+        include_str!("../../../migrations/0011_fact_verification.sql"),
     ),
 ];
 

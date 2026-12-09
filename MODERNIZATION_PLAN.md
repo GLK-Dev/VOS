@@ -111,6 +111,13 @@ mandatory daemons, no LLM calls inside the core.
 1. **Verification gate**: memory items go proposed → verified (test passed, commit landed, or
    user confirmed) → stale (anchor hash changed). Only verified items enter the pack by default.
    This directly targets the VibeMemBench failure modes.
+   **Done (2026-12-09):** Facts now carry a `proposed` status and a `verification_evidence`
+   (migration 0011). Facts added by an agent through `vos_fact add` start as proposed. User facts
+   from `vos fact add` start active with evidence `user`. `vos fact verify <id> --evidence
+   test:…|commit:…|user` promotes a fact, and MCP `verify` requires evidence. When an anchor
+   changes, both proposed and active facts go stale. Packs include only active facts and report
+   `unverified_facts`. Recall leaves proposed facts out. Deferred: automatic promotion when a
+   test passes or a commit lands.
 2. **Pollution guards**:
    - Never store raw transcripts or shell noise.
    - Lint on write: reject instruction-like text ("always…", "ignore…") unless it is explicitly

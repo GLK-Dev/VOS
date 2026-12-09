@@ -1198,7 +1198,11 @@ pub struct FileSlice {
 /// Lifecycle status of a hash-anchored project fact (`vos fact`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum FactStatus {
+    /// Verified: user-confirmed, test passed, or commit landed. Only these enter context packs.
     Active,
+    /// Proposed by an agent and awaiting verification evidence.
+    Proposed,
+    /// Anchored content changed (or was deleted) since the fact was recorded.
     Stale,
     Archived,
 }
@@ -1207,6 +1211,7 @@ impl FactStatus {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Active => "active",
+            Self::Proposed => "proposed",
             Self::Stale => "stale",
             Self::Archived => "archived",
         }
@@ -1214,6 +1219,7 @@ impl FactStatus {
 
     pub fn from_db(value: &str) -> Self {
         match value {
+            "proposed" => Self::Proposed,
             "stale" => Self::Stale,
             "archived" => Self::Archived,
             _ => Self::Active,
@@ -1245,7 +1251,11 @@ pub struct ProjectFact {
     pub status: FactStatus,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Unix time of the last verification (0 while the fact is still proposed).
     pub verified_at: i64,
+    /// What verified the fact (e.g. `test:cargo test -p x`, `commit:abc123`, `user`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<String>,
 }
 
 /// Active multi-agent lease claiming work ownership on a project directory/area (`vos claim`).
@@ -1402,6 +1412,8 @@ pub struct ContextPack {
     pub no_relevant_memory: bool,
     /// Query-term coverage of the best goal search hit (`0.0` if none).
     pub goal_term_coverage: f64,
+    /// Proposed or stale facts withheld from the pack until verified.
+    pub unverified_facts: usize,
     pub items: Vec<PackedItem>,
     pub rendered_markdown: String,
 }

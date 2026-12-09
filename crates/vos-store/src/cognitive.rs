@@ -23,8 +23,11 @@ pub struct HandoffInput<'a> {
     pub release_leases: bool,
 }
 
+/// Evidence recorded when the user states a fact directly (`vos fact add`).
+pub const USER_EVIDENCE: &str = "user";
+
 impl Store {
-    /// Stores a hash-anchored verified fact (`vos fact add`).
+    /// Stores a hash-anchored fact confirmed by the user (`vos fact add`), so it is verified immediately.
     pub fn add_fact(
         &mut self,
         project_name: Option<&str>,
@@ -32,6 +35,32 @@ impl Store {
         target_file: Option<&str>,
         symbol: Option<&str>,
         author: Option<&str>,
+    ) -> Result<ProjectFact, StoreError> {
+        self.insert_fact(project_name, fact_text, target_file, symbol, author, Some(USER_EVIDENCE))
+    }
+
+    /// Stores a hash-anchored fact proposed by an agent. It stays out of context packs
+    /// until [`Store::verify_fact`] records evidence (test passed, commit landed, user confirmed).
+    pub fn propose_fact(
+        &mut self,
+        project_name: Option<&str>,
+        fact_text: &str,
+        target_file: Option<&str>,
+        symbol: Option<&str>,
+        author: Option<&str>,
+    ) -> Result<ProjectFact, StoreError> {
+        self.insert_fact(project_name, fact_text, target_file, symbol, author, None)
+    }
+
+    /// Inserts a fact: `evidence = Some(..)` stores it verified (`active`), `None` stores it `proposed`.
+    fn insert_fact(
+        &mut self,
+        project_name: Option<&str>,
+        fact_text: &str,
+        target_file: Option<&str>,
+        symbol: Option<&str>,
+        author: Option<&str>,
+        evidence: Option<&str>,
     ) -> Result<ProjectFact, StoreError> {
         let trimmed = fact_text.trim();
         if trimmed.is_empty() {
@@ -72,11 +101,20 @@ impl Store {
         let id = new_id("fact");
         let clean_sym = symbol.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let clean_author = author.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let clean_evidence = evidence.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+        let (status, verified_at) = if clean_evidence.is_some() {
+            (FactStatus::Active, now)
+        } else {
+            (FactStatus::Proposed, 0)
+        };
 
         self.conn.execute(
-            "INSERT INTO facts (id, project_id, object_id, path, symbol, fact_text, anchor_hash, author, status, created_at, updated_at, verified_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'active', ?9, ?9, ?9)",
-            params![id, project_id, object_id, rel_path, clean_sym, trimmed, anchor_hash, clean_author, now],
+            "INSERT INTO facts (id, project_id, object_id, path, symbol, fact_text, anchor_hash, author, status, created_at, updated_at, verified_at, verification_evidence)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?12)",
+            params![
+                id, project_id, object_id, rel_path, clean_sym, trimmed, anchor_hash, clean_author,
+                status.as_str(), now, verified_at, clean_evidence
+            ],
         )?;
 
         Ok(ProjectFact {
@@ -87,14 +125,15 @@ impl Store {
             fact_text: trimmed.to_string(),
             anchor_hash,
             author: clean_author,
-            status: FactStatus::Active,
+            status,
             created_at: now,
             updated_at: now,
-            verified_at: now,
+            verified_at,
+            evidence: clean_evidence,
         })
     }
 
-    /// Lists project facts (active + stale by default; optionally includes archived).
+    /// Lists project facts (stale, proposed, then active; optionally includes archived).
     pub fn list_facts(
         &self,
         project_name: Option<&str>,
@@ -105,12 +144,12 @@ impl Store {
         let include_arch_int = i64::from(include_archived);
         let mut stmt = self.conn.prepare(
             "SELECT f.id, p.name, f.path, f.symbol, f.fact_text, f.anchor_hash, f.author, f.status,
-                    f.created_at, f.updated_at, f.verified_at
+                    f.created_at, f.updated_at, f.verified_at, f.verification_evidence
              FROM facts f
              LEFT JOIN projects p ON p.id = f.project_id
              WHERE (?1 IS NULL OR p.name = ?1)
                AND (?2 = 1 OR f.status != 'archived')
-             ORDER BY CASE f.status WHEN 'stale' THEN 0 WHEN 'active' THEN 1 ELSE 2 END ASC,
+             ORDER BY CASE f.status WHEN 'stale' THEN 0 WHEN 'proposed' THEN 1 WHEN 'active' THEN 2 ELSE 3 END ASC,
                       f.updated_at DESC
              LIMIT ?3",
         )?;
@@ -128,13 +167,21 @@ impl Store {
                 created_at: row.get(8)?,
                 updated_at: row.get(9)?,
                 verified_at: row.get(10)?,
+                evidence: row.get(11)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
 
-    /// Re-verifies a fact, refreshing its anchored content hash from the bound object if present.
-    pub fn verify_fact(&mut self, fact_id: &str) -> Result<ProjectFact, StoreError> {
+    /// Verifies a proposed or stale fact with `evidence` (e.g. `test:cargo test`, `commit:abc123`,
+    /// `user`), promoting it to `active` and refreshing its anchored content hash.
+    pub fn verify_fact(&mut self, fact_id: &str, evidence: &str) -> Result<ProjectFact, StoreError> {
+        let evidence = evidence.trim();
+        if evidence.is_empty() {
+            return Err(StoreError::InvalidInput(
+                "verification evidence cannot be empty (e.g. 'test:<cmd>', 'commit:<sha>', 'user')".into(),
+            ));
+        }
         let existing: Option<(Option<String>, Option<String>, Option<i64>)> = self
             .conn
             .query_row(
@@ -163,9 +210,10 @@ impl Store {
              SET status = 'active',
                  anchor_hash = COALESCE(?1, anchor_hash),
                  updated_at = ?2,
-                 verified_at = ?2
+                 verified_at = ?2,
+                 verification_evidence = ?4
              WHERE id = ?3",
-            params![current_hash, now, fact_id],
+            params![current_hash, now, fact_id, evidence],
         )?;
 
         self.list_facts(None, true, 200)?
@@ -404,7 +452,7 @@ impl Store {
             let mut stmt = self.conn.prepare(
                 "SELECT f.id, p.name, f.path, f.fact_text, f.status, f.updated_at
                  FROM facts_fts JOIN facts f ON f.rowid = facts_fts.rowid LEFT JOIN projects p ON p.id = f.project_id
-                 WHERE facts_fts MATCH ?1 AND f.status != 'archived'
+                 WHERE facts_fts MATCH ?1 AND f.status IN ('active', 'stale')
                  ORDER BY CASE f.status WHEN 'active' THEN 0 ELSE 1 END ASC, bm25(facts_fts) ASC LIMIT ?2",
             )?;
             for row in stmt.query_map(params![fts_query, (capped / 2 + 4) as i64], |r| {
@@ -547,9 +595,55 @@ mod tests {
         b2.commit().unwrap();
 
         assert_eq!(store.list_facts(Some("mem"), false, 10).unwrap()[0].status, FactStatus::Stale);
-        let verified = store.verify_fact(&fact.id).unwrap();
+        let verified = store.verify_fact(&fact.id, "test:cargo test rank").unwrap();
         assert_eq!(verified.status, FactStatus::Active);
         assert_eq!(verified.anchor_hash.as_deref(), Some("h2"));
+        assert_eq!(verified.evidence.as_deref(), Some("test:cargo test rank"));
+    }
+
+    #[test]
+    fn proposed_facts_need_evidence_and_go_stale_on_edit() {
+        let mut store = Store::open_in_memory().unwrap();
+        let proj = store.create_project("gate", None, None).unwrap();
+        let obj = |hash: &str| UpsertObjectInput {
+            project_id: Some(proj.id.clone()), path: "src/auth.rs".into(), kind: ObjectKind::Code,
+            title: "auth.rs".into(), summary: None, content_hash: hash.into(),
+            size_bytes: 40, modified_at: 100, is_noise: false, chunks: vec!["fn check_token() {}".into()],
+        };
+        let mut b1 = store.begin_index_batch().unwrap();
+        b1.upsert_object(obj("a1")).unwrap();
+        b1.commit().unwrap();
+
+        let user = store.add_fact(Some("gate"), "tokens expire after 15 minutes", None, None, None).unwrap();
+        assert_eq!(user.status, FactStatus::Active);
+        assert_eq!(user.evidence.as_deref(), Some(USER_EVIDENCE));
+
+        let proposed = store
+            .propose_fact(Some("gate"), "check_token rejects expired tokens", Some("src/auth.rs"), Some("check_token"), Some("agent"))
+            .unwrap();
+        assert_eq!(proposed.status, FactStatus::Proposed);
+        assert_eq!(proposed.verified_at, 0);
+        assert!(proposed.evidence.is_none());
+
+        // Proposed facts are listed before verified ones and hidden from recall.
+        let listed = store.list_facts(Some("gate"), false, 10).unwrap();
+        assert_eq!(listed[0].id, proposed.id);
+        assert!(store.recall_solutions("check_token rejects expired", 10).unwrap().hits.iter().all(|h| h.ref_id != proposed.id));
+
+        assert!(store.verify_fact(&proposed.id, "   ").is_err());
+
+        // An anchor change makes an unverified proposal stale as well.
+        let mut b2 = store.begin_index_batch().unwrap();
+        b2.upsert_object(obj("a2")).unwrap();
+        b2.commit().unwrap();
+        let stale = store.list_facts(Some("gate"), false, 10).unwrap();
+        assert_eq!(stale.iter().find(|f| f.id == proposed.id).unwrap().status, FactStatus::Stale);
+
+        let verified = store.verify_fact(&proposed.id, "commit:abc123").unwrap();
+        assert_eq!(verified.status, FactStatus::Active);
+        assert_eq!(verified.anchor_hash.as_deref(), Some("a2"));
+        assert!(verified.verified_at > 0);
+        assert!(store.recall_solutions("check_token rejects expired", 10).unwrap().hits.iter().any(|h| h.ref_id == proposed.id));
     }
 
     #[test]

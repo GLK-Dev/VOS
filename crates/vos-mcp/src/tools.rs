@@ -396,7 +396,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
         }),
         json!({
             "name": "vos_fact",
-            "description": "Add, list, verify, or archive hash-anchored project facts (automatically marked stale when bound files change).",
+            "description": "Add, list, verify, or archive hash-anchored project facts. Facts added by agents start as 'proposed' and enter context packs only after verify with evidence (test passed, commit landed, user confirmed); verified facts turn 'stale' when bound files change.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -407,6 +407,7 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                     "symbol": { "type": "string", "description": "Optional symbol anchor." },
                     "author": { "type": "string", "description": "Author/agent identifier." },
                     "id": { "type": "string", "description": "Fact ID (required for verify/archive)." },
+                    "evidence": { "type": "string", "description": "Verification evidence, e.g. 'test:cargo test -p core', 'commit:<sha>', 'user' (required for verify; on add it verifies the fact immediately)." },
                     "include_archived": { "type": "boolean", "description": "Include archived facts when listing." },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
                 },
@@ -1334,7 +1335,12 @@ fn handle_fact_tool(store: &mut Store, args: &Value) -> Result<Value, McpError> 
             let file = opt_str(args, "file")?;
             let symbol = opt_str(args, "symbol")?;
             let author = opt_str(args, "author")?;
-            Ok(serde_json::to_value(store.add_fact(project, text, file, symbol, author)?)?)
+            let evidence = opt_str(args, "evidence")?;
+            let fact = store.propose_fact(project, text, file, symbol, author)?;
+            match evidence {
+                Some(ev) => Ok(serde_json::to_value(store.verify_fact(&fact.id, ev)?)?),
+                None => Ok(serde_json::to_value(fact)?),
+            }
         }
         "list" => {
             let project = opt_str(args, "project")?;
@@ -1344,7 +1350,8 @@ fn handle_fact_tool(store: &mut Store, args: &Value) -> Result<Value, McpError> 
         }
         "verify" => {
             let id = require_str(args, "id")?;
-            Ok(serde_json::to_value(store.verify_fact(id)?)?)
+            let evidence = require_str(args, "evidence")?;
+            Ok(serde_json::to_value(store.verify_fact(id, evidence)?)?)
         }
         "archive" => {
             let id = require_str(args, "id")?;

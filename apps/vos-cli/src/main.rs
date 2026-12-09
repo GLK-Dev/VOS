@@ -873,7 +873,8 @@ impl BootstrapArgs {
 
 #[derive(Debug, Subcommand)]
 enum FactCommands {
-    /// Add a verified engineering fact (optionally anchored to a file hash and symbol).
+    /// Add an engineering fact (optionally anchored to a file hash and symbol).
+    /// User-added facts are verified; `--proposed` records an unverified agent claim.
     Add {
         /// Fact statement to remember.
         text: String,
@@ -889,8 +890,11 @@ enum FactCommands {
         /// Author or agent name.
         #[arg(long)]
         author: Option<String>,
+        /// Record as proposed: kept out of context packs until `vos fact verify`.
+        #[arg(long)]
+        proposed: bool,
     },
-    /// List active and stale project facts.
+    /// List stale, proposed, and active project facts.
     List {
         /// Optional project filter.
         project: Option<String>,
@@ -901,10 +905,13 @@ enum FactCommands {
         #[arg(long, default_value_t = 30)]
         limit: usize,
     },
-    /// Re-verify a stale fact against its anchored file's current hash.
+    /// Verify a proposed or stale fact, refreshing its anchored file hash.
     Verify {
         /// Fact ID (e.g. fact_...).
         id: String,
+        /// What verified it, e.g. `test:cargo test -p core`, `commit:<sha>`, `user`.
+        #[arg(long, default_value = vos_store::USER_EVIDENCE)]
+        evidence: String,
     },
     /// Archive a fact cleanly.
     Archive {
@@ -4516,8 +4523,11 @@ fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()
             file,
             symbol,
             author,
+            proposed,
         } => {
-            let fact = store.add_fact(
+            let add = if proposed { Store::propose_fact } else { Store::add_fact };
+            let fact = add(
+                store,
                 project.as_deref(),
                 &text,
                 file.as_deref(),
@@ -4560,12 +4570,17 @@ fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()
                 }
             }
         }
-        FactCommands::Verify { id } => {
-            let fact = store.verify_fact(&id)?;
+        FactCommands::Verify { id, evidence } => {
+            let fact = store.verify_fact(&id, &evidence)?;
             if json {
                 return print_json(&fact);
             }
-            println!("Verified fact {} ({})", fact.id, fact.status);
+            println!(
+                "Verified fact {} ({}; evidence: {})",
+                fact.id,
+                fact.status,
+                fact.evidence.as_deref().unwrap_or("-")
+            );
         }
         FactCommands::Archive { id } => {
             store.archive_fact(&id)?;
