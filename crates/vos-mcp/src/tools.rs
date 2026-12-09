@@ -679,6 +679,19 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
             }
         }),
         json!({
+            "name": "vos_utility",
+            "description": "Learned pack utilities: per-kind and per-item Shapley / leave-one-out credit of packed items against files changed after each logged pack, plus the multipliers the packer applies.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 0, "maximum": 100 }
+                },
+                "required": ["project"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
             "name": "vos_scip_import",
             "description": "Import compiler-accurate SCIP JSON definitions and reference edges (`scip print --json`).",
             "inputSchema": {
@@ -1060,6 +1073,11 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
             let symbol = require_str(&args_obj, "symbol")?;
             let limit = opt_usize(&args_obj, "limit")?.unwrap_or(25).clamp(1, 100);
             Ok(serde_json::to_value(store.symbol_ripple(project, symbol, limit)?)?)
+        }
+        "vos_utility" => {
+            let project = require_str(&args_obj, "project")?;
+            let limit = opt_usize(&args_obj, "limit")?.unwrap_or(10).min(100);
+            Ok(serde_json::to_value(store.pack_utility_report(project, limit)?)?)
         }
         "vos_scip_import" => {
             let project = require_str(&args_obj, "project")?;

@@ -19,7 +19,8 @@ pub use models::{
     DifficultyStats, DocQualityEntry, DocQualityReport, DocQualityTier, DoctorReport,
     DocumentationHealth, DriftFinding, EventRecord, EventType, FactKind, FactScope, FactStatus, FileSlice, GitContext,
     GraphDirection, GraphEdge, GraphHub, GraphTreeNode, GuardReport, GuardViolation, HubImportance,
-    ObjectDetails, ObjectImpact, ObjectKind, ObjectRecord, ObjectWhy, PackedItem, PreflightReport,
+    ItemUtility, KindUtility, ObjectDetails, ObjectImpact, ObjectKind, ObjectRecord, ObjectWhy, PackUtilityReport,
+    PackedItem, PreflightReport,
     Project, ProjectActivity, ProjectContext, ProjectContinue, ProjectCoverage, ProjectDrift,
     ProjectEvolution, ProjectFact, ProjectFriction, ProjectGraph, ProjectHealth, ProjectOwnership,
     ProjectResume, ProjectSnapshot, ProjectStart, ProjectStatus, ProjectSummary, QueryIntent,
@@ -28,5 +29,5 @@ pub use models::{
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchBenchmarkSuite,
     SearchHit, SearchSignal, SearchVisibility, SemanticIndexReport, SessionStats, SnapshotDiff,
     SymbolEdgeInput, SymbolEdgeRecord, SymbolInput, SymbolKind, SymbolRecord, SyncReport,
-    TagSummary, WorkSession,
+    TagSummary, UtilityFactor, WorkSession,
 };

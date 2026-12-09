@@ -68,6 +68,13 @@ Phase D (`v3.4`) ripple:
 - **Ranked edit set:** Every signal is merged into one file list. Weights: defines 4, calls 3, co-change 2 × coupling ratio, test 1, callee 1. Each distinct reason counts once per file. Ties break by path, and the list is capped at 20 files. Suggested test commands are included.
 - **Errors:** An unknown symbol (no definition and no call edges) returns `NotFound`. A symbol without a definition never falls back to the dirty Git files when looking up tests.
 
+Phase D (`v3.4`) learned pack utilities:
+
+- **Pack telemetry (migration `0014_pack_telemetry`):** Every `vos pack` logs its goal, task type and selected items (kind, paths, tokens, value) to `pack_events` / `pack_event_items`. Logging is best-effort and never fails a pack.
+- **Coverage game:** A pack's outcome is the set of project files that changed within 2 hours after it was built (file events plus object modification times; deleted and noise files are excluded). An item covers a changed file when its path, or a path it mentions, matches it at a `/` boundary. Each item gets two deterministic credits. Its exact Shapley value: each changed file is worth 1/|T|, split equally among the items covering it. Its leave-one-out value: the file weight goes to an item only when no other item covers that file.
+- **Learned factors in the knapsack:** For the learnable kinds (frame, neighbors, repomap, search, symbol, tests), the mean Shapley credit of a kind over the last 50 packs is shrunk toward the global mean (5 pseudo-items), divided by that mean, and clamped to [0.5, 1.5]. The packer multiplies candidate values by these factors. Factors stay inactive until at least 3 logged packs have an outcome. Fixed items (handoff, facts, frictions) are never reweighted. `ContextPack.utility_factors` lists the factors in effect, and is omitted when none apply.
+- **`vos utility <project> [--limit N] [--json]` / MCP `vos_utility`:** Reports whether learning is active, per-kind credit and factor, and the top items by Shapley credit.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

@@ -1495,8 +1495,64 @@ pub struct ContextPack {
     pub goal_term_coverage: f64,
     /// Proposed or stale facts withheld from the pack until verified.
     pub unverified_facts: usize,
+    /// Learned per-kind value multipliers applied before the knapsack
+    /// (empty until enough packs have observed outcomes).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub utility_factors: Vec<UtilityFactor>,
     pub items: Vec<PackedItem>,
     pub rendered_markdown: String,
+}
+
+/// Learned value multiplier for one pack item kind (`vos utility`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct UtilityFactor {
+    pub kind: String,
+    pub factor: f64,
+}
+
+/// Credit statistics for one pack item kind across logged packs.
+#[derive(Debug, Clone, Serialize)]
+pub struct KindUtility {
+    pub kind: String,
+    /// Packed items of this kind in packs with an observed outcome.
+    pub items: usize,
+    /// Sum of exact Shapley credits (share of each pack's covered outcome).
+    pub shapley_total: f64,
+    /// Sum of leave-one-out credits (outcome lost if the item were dropped).
+    pub loo_total: f64,
+    pub mean_shapley: f64,
+    /// Shrunk, clamped value multiplier; `1.0` for kinds that are not learned.
+    pub factor: f64,
+    /// `false` for guardrail and orientation kinds that are never reweighted.
+    pub learnable: bool,
+}
+
+/// Credit statistics for one stable pack item id.
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemUtility {
+    pub item_id: String,
+    pub kind: String,
+    pub packs: usize,
+    pub shapley_total: f64,
+    pub loo_total: f64,
+}
+
+/// Learned pack utilities from per-item telemetry (`vos utility`, `vos_utility`).
+#[derive(Debug, Clone, Serialize)]
+pub struct PackUtilityReport {
+    pub project_name: String,
+    /// Packs considered (most recent first, capped).
+    pub packs_logged: usize,
+    /// Packs followed by at least one changed file within the outcome window.
+    pub packs_with_outcome: usize,
+    /// Packs with outcomes needed before factors are applied.
+    pub min_packs: usize,
+    /// Seconds after a pack during which changed files count as its outcome.
+    pub outcome_window_secs: i64,
+    /// `true` when the packer currently applies the learned factors.
+    pub active: bool,
+    pub kinds: Vec<KindUtility>,
+    pub items: Vec<ItemUtility>,
 }
 
 /// Empirically calibrated multiplier weights for recovery difficulty prediction (`vos calibrate`).

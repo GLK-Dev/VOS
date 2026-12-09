@@ -233,6 +233,14 @@ enum Commands {
         /// Optional registered project name (omit for global workspace telemetry).
         project: Option<String>,
     },
+    /// Learned pack utilities: per-kind Shapley / leave-one-out credit from logged packs and the files changed afterwards (`vos utility`).
+    Utility {
+        /// Registered project name.
+        project: String,
+        /// Top items to list by Shapley credit.
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+    },
     /// Inspect empirical recovery prediction weights and error rates from completed sessions.
     Calibrate {
         /// Optional registered project name (omit for global workspace calibration).
@@ -1311,6 +1319,45 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 );
             }
         },
+        Commands::Utility { project, limit } => {
+            let report = store.pack_utility_report(&project, limit)?;
+            if json {
+                return print_json(&report);
+            }
+            println!(
+                "VOS pack utilities ({}): {} pack(s) logged, {} with an outcome (window {}s) | factors {}",
+                report.project_name,
+                report.packs_logged,
+                report.packs_with_outcome,
+                report.outcome_window_secs,
+                if report.active {
+                    "active".to_string()
+                } else {
+                    format!("inactive (need {} packs with an outcome)", report.min_packs)
+                }
+            );
+            for k in &report.kinds {
+                println!(
+                    "  {:<12} items {:>4} | shapley {:>7.3} (mean {:.3}) | loo {:>7.3} | factor {:.3}{}",
+                    k.kind,
+                    k.items,
+                    k.shapley_total,
+                    k.mean_shapley,
+                    k.loo_total,
+                    k.factor,
+                    if k.learnable { "" } else { " (fixed)" }
+                );
+            }
+            if !report.items.is_empty() {
+                println!("Top items:");
+                for i in &report.items {
+                    println!(
+                        "  {} [{}] packs {} | shapley {:.3} | loo {:.3}",
+                        i.item_id, i.kind, i.packs, i.shapley_total, i.loo_total
+                    );
+                }
+            }
+        }
         Commands::Roi { project } => {
             let report = store.roi_report(project.as_deref())?;
             if json {

@@ -42,7 +42,7 @@ const ANCHOR_EXTENSIONS: &[&str] = &[
 ];
 
 /// Tokens in `text` that look like file paths (`src/auth.rs`, `migrations/0012.sql`, `main.py`).
-fn path_mentions(text: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn path_mentions(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace()
         .map(|t| t.trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | '`' | '\'' | '"' | ',' | ';' | ':')))
         .map(|t| t.trim_end_matches(['.', '!', '?']))

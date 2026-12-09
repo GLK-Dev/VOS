@@ -178,6 +178,10 @@ mandatory daemons, no LLM calls inside the core.
    edit set: defines 4, calls 3, co-change 2 × ratio, test 1, callee 1; capped at 20 files.
 4. **Learned pack utilities**: estimate each item's marginal value from ROI telemetry
    (leave-one-out and Shapley approximation, deterministic), and feed it into the knapsack (F7).
+   **Done (2026-12-09):** packs are logged (migration 0014); the outcome is the set of files changed
+   within 2 h. Items get exact Shapley and leave-one-out credit in that coverage game. Per-kind
+   factors (shrinkage 5, clamp [0.5, 1.5]) reweight the knapsack after 3 packs with an outcome.
+   `vos utility` / `vos_utility` report them.
 5. Stable object IDs and `ttlMs` in pack output, for client and KV caches (F9).
 
 ### Phase E: v4.0 "Everywhere" (≈4–6 weeks)

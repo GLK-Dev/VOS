@@ -2136,3 +2136,33 @@ fn cli_ripple_merges_callers_tests_and_git_co_change() {
     let (ok, _, _) = run_vos(&db, &["ripple", "no_such_symbol_xyz", "--project", "rippleapp"]);
     assert!(!ok);
 }
+
+#[test]
+fn cli_utility_reports_logged_packs() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("vos.db");
+    let proj = dir.path().join("utilapp");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::write(proj.join("src/store.rs"), "pub fn save_record(id: u32) -> bool { id > 0 }\n").unwrap();
+    assert_vos_ok(&db, &["init", proj.to_str().unwrap(), "--json"]);
+
+    let before: serde_json::Value =
+        serde_json::from_str(&assert_vos_ok(&db, &["utility", "utilapp", "--json"])).unwrap();
+    assert_eq!(before["packs_logged"], 0);
+    assert_eq!(before["active"], false);
+
+    assert_vos_ok(&db, &["pack", "utilapp", "save_record", "--budget", "800", "--json"]);
+    assert_vos_ok(&db, &["pack", "utilapp", "save_record store", "--budget", "800", "--json"]);
+    let after: serde_json::Value =
+        serde_json::from_str(&assert_vos_ok(&db, &["utility", "utilapp", "--json"])).unwrap();
+    assert_eq!(after["packs_logged"], 2);
+    assert_eq!(after["min_packs"], 3);
+    assert_eq!(after["outcome_window_secs"], 7200);
+    // Too few outcomes: no factors, so packs carry none.
+    let pack: serde_json::Value =
+        serde_json::from_str(&assert_vos_ok(&db, &["pack", "utilapp", "save_record", "--json"])).unwrap();
+    assert!(pack.get("utility_factors").is_none());
+
+    let text = assert_vos_ok(&db, &["utility", "utilapp"]);
+    assert!(text.contains("VOS pack utilities (utilapp)"));
+}

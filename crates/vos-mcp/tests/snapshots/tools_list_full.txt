@@ -41,4 +41,5 @@ vos_skills
 vos_sync
 vos_callers
 vos_ripple
+vos_utility
 vos_scip_import

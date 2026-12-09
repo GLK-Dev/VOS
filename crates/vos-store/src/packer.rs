@@ -501,6 +501,18 @@ impl Store {
             }
         }
 
+        // Learned pack utilities: per-kind multipliers from logged outcomes
+        // (inactive until enough packs have one; guardrails never reweighted).
+        let utility_factors = self.pack_utility_factors(&cont.resume.project.name).unwrap_or_default();
+        if !utility_factors.is_empty() {
+            for item in &mut candidates {
+                if let Some(f) = utility_factors.iter().find(|f| f.kind == item.kind) {
+                    item.value = ((item.value * f.factor) * 1000.0).round() / 1000.0;
+                    item.efficiency = (item.value / item.tokens as f64 * 1000.0).round() / 1000.0;
+                }
+            }
+        }
+
         let items_considered = candidates.len();
         let header_reserve = 28usize;
         let mut selected = Vec::new();
@@ -642,6 +654,13 @@ impl Store {
         let elapsed_ms = started.elapsed().as_millis() as u64;
         let baseline = self.estimate_project_corpus_tokens(&cont.resume.project.name);
         let _ = self.record_roi_event(Some(&cont.resume.project.name), "pack", baseline, used_tokens, elapsed_ms);
+        let _ = self.record_pack_telemetry(
+            &cont.resume.project.name,
+            cont.resume.project.root_path.as_deref(),
+            clean_goal,
+            task_type,
+            &selected,
+        );
 
         Ok(ContextPack {
             project_name: cont.resume.project.name,
@@ -659,6 +678,7 @@ impl Store {
             no_relevant_memory,
             goal_term_coverage,
             unverified_facts,
+            utility_factors,
             items: selected,
             rendered_markdown: md,
         })
