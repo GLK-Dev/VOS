@@ -2,6 +2,17 @@
 
 All notable changes to **VOS (Velocity Orientation System)** are documented in this file.
 
+## [Unreleased]
+
+Phase A (`v3.1`) MCP 2026-07-28 dual-generation protocol support:
+
+- **Stateless MCP 2026-07-28 (`crates/vos-mcp/src/protocol.rs`):** Per-request negotiation from `params._meta` (`io.modelcontextprotocol/protocolVersion`), mandatory `server/discover`, `resultType: "complete"` plus `_meta` server identity on every stateless result, and `ttlMs`/`cacheScope` cache hints on `server/discover`, `tools/list`, `prompts/list`, `resources/list`, `resources/read`, and `resources/templates/list`.
+- **Legacy handshake clients keep working:** `initialize` (`2024-11-05` … `2025-11-25`) and `ping` are still served with unchanged result shapes. `initialize` never negotiates a stateless revision, and under 2026-07-28 it returns `-32601`.
+- **New error semantics:** `-32022` UnsupportedProtocolVersion (with the supported list), `-32020` HeaderMismatch, and `-32602` for missing projects in `resources/read`.
+- **Streamable HTTP routing headers:** `Mcp-Method`, `Mcp-Name`, and `MCP-Protocol-Version` are validated against the body (`400` on mismatch). CORS allows `traceparent`/`tracestate`/`baggage`, and `GET /mcp` advertises `supportedVersions`.
+- **`resources/templates/list`** exposes the `vos://project/{name}/{view}` template.
+- **Conformance tests:** stateless and legacy generation suites, an HTTP header-validation test, and a deterministic `tools/list` snapshot (`crates/vos-mcp/tests/snapshots/tools_list_full.txt`).
+
 ## [3.0.0] - 2026-12-09
 
 Sprint D (`v3.0`) Streamable HTTP MCP Transport, Constellation HUD 2.0, Zero-Friction Distribution & Website/Wiki 3.0:

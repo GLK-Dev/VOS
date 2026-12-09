@@ -58,6 +58,18 @@ pub(crate) fn list_resources(store: &Store) -> Result<Value, McpError> {
     Ok(json!({ "resources": resources }))
 }
 
+/// Lists parameterized resource URI templates (`resources/templates/list`).
+pub(crate) fn list_resource_templates() -> Value {
+    json!({
+        "resourceTemplates": [{
+            "uriTemplate": "vos://project/{name}/{view}",
+            "name": "Project Memory View",
+            "description": "Per-project memory view; `view` is one of pack, status, facts, guard, roi, repomap, frictions.",
+            "mimeType": "application/json"
+        }]
+    })
+}
+
 /// Reads a single `vos://` resource URI into MCP `contents`.
 pub(crate) fn read_resource(store: &Store, params: &Value) -> Result<Value, McpError> {
     let uri = params
@@ -84,6 +96,12 @@ pub(crate) fn read_resource(store: &Store, params: &Value) -> Result<Value, McpE
             "resource URI `{uri}` must include `/<view>` (pack|status|facts|guard|roi)"
         )));
     };
+    if store.get_project_by_name(project)?.is_none() {
+        return Err(McpError::Store(vos_store::StoreError::NotFound(
+            "project",
+            project.to_string(),
+        )));
+    }
 
     let (mime, text) = match view {
         "pack" => {

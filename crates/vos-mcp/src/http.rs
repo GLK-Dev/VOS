@@ -6,6 +6,7 @@ use std::net::{TcpListener, TcpStream};
 use serde_json::{Value, json};
 use vos_store::Store;
 
+use crate::protocol::{self, ERR_HEADER_MISMATCH, RpcError};
 use crate::{McpError, McpProfile, handle_request_with_profile, json_rpc_error};
 
 const MAX_HTTP_BODY_BYTES: usize = 4 * 1024 * 1024;
@@ -16,6 +17,21 @@ pub struct HttpMcpOptions<'a> {
     pub bind_addr: &'a str,
     pub profile: McpProfile,
     pub bearer_token: Option<&'a str>,
+}
+
+/// Parsed HTTP request fields relevant to MCP dispatch.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct HttpMcpRequest<'a> {
+    pub method: &'a str,
+    pub path: &'a str,
+    pub auth_header: Option<&'a str>,
+    /// `Mcp-Method` routing header (MCP `2026-07-28`).
+    pub mcp_method: Option<&'a str>,
+    /// `Mcp-Name` routing header (tool / prompt name or resource URI).
+    pub mcp_name: Option<&'a str>,
+    /// `MCP-Protocol-Version` header sent by `2025-06-18`+ clients.
+    pub protocol_version: Option<&'a str>,
+    pub body: &'a str,
 }
 
 /// HTTP response tuple `(status_code, content_type, body, should_shutdown)`.
@@ -69,6 +85,9 @@ fn handle_http_connection(
 
     let mut content_length = 0usize;
     let mut auth_header: Option<String> = None;
+    let mut mcp_method: Option<String> = None;
+    let mut mcp_name: Option<String> = None;
+    let mut protocol_version: Option<String> = None;
 
     loop {
         let mut line = String::new();
@@ -82,6 +101,12 @@ fn handle_http_connection(
                 content_length = val.parse::<usize>().unwrap_or(0);
             } else if key.eq_ignore_ascii_case("authorization") {
                 auth_header = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("mcp-method") {
+                mcp_method = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("mcp-name") {
+                mcp_name = Some(val.to_string());
+            } else if key.eq_ignore_ascii_case("mcp-protocol-version") {
+                protocol_version = Some(val.to_string());
             }
         }
     }
@@ -102,20 +127,25 @@ fn handle_http_connection(
     }
     let body_str = String::from_utf8_lossy(&body_buf);
 
-    let resp = dispatch_http_mcp_frame(
+    let resp = dispatch_http_mcp_request(
         store,
         profile,
         bearer_token,
-        method,
-        path,
-        auth_header.as_deref(),
-        &body_str,
+        &HttpMcpRequest {
+            method,
+            path,
+            auth_header: auth_header.as_deref(),
+            mcp_method: mcp_method.as_deref(),
+            mcp_name: mcp_name.as_deref(),
+            protocol_version: protocol_version.as_deref(),
+            body: &body_str,
+        },
     );
     write_http_response(&mut stream, resp.status, resp.content_type, &resp.body)?;
     Ok(resp.should_shutdown)
 }
 
-/// Deterministic Streamable HTTP dispatcher for MCP frames and health checks.
+/// Deterministic Streamable HTTP dispatcher for MCP frames without MCP routing headers.
 pub fn dispatch_http_mcp_frame(
     store: &mut Store,
     profile: McpProfile,
@@ -125,6 +155,34 @@ pub fn dispatch_http_mcp_frame(
     auth_header: Option<&str>,
     body: &str,
 ) -> HttpMcpResponse {
+    dispatch_http_mcp_request(
+        store,
+        profile,
+        expected_token,
+        &HttpMcpRequest {
+            method,
+            path,
+            auth_header,
+            body,
+            ..HttpMcpRequest::default()
+        },
+    )
+}
+
+/// Deterministic Streamable HTTP dispatcher for MCP frames, routing headers and health checks.
+pub fn dispatch_http_mcp_request(
+    store: &mut Store,
+    profile: McpProfile,
+    expected_token: Option<&str>,
+    req: &HttpMcpRequest<'_>,
+) -> HttpMcpResponse {
+    let HttpMcpRequest {
+        method,
+        path,
+        auth_header,
+        body,
+        ..
+    } = *req;
     if method == "OPTIONS" {
         return HttpMcpResponse {
             status: 204,
@@ -169,7 +227,8 @@ pub fn dispatch_http_mcp_frame(
                 "name": "vos",
                 "version": env!("CARGO_PKG_VERSION"),
                 "transport": "streamable-http",
-                "endpoint": "/mcp"
+                "endpoint": "/mcp",
+                "supportedVersions": protocol::SUPPORTED_PROTOCOL_VERSIONS
             })
             .to_string(),
             should_shutdown: false,
@@ -193,6 +252,15 @@ pub fn dispatch_http_mcp_frame(
                     };
                 }
             };
+
+            if let Some(err) = check_routing_headers(req, &parsed) {
+                return HttpMcpResponse {
+                    status: 400,
+                    content_type: "application/json",
+                    body: err.into_value(parsed.get("id").cloned().unwrap_or(Value::Null)).to_string(),
+                    should_shutdown: false,
+                };
+            }
 
             match parsed {
                 Value::Array(items) => {
@@ -250,6 +318,46 @@ pub fn dispatch_http_mcp_frame(
     }
 }
 
+/// Validates `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` against the JSON-RPC body.
+///
+/// Missing headers are tolerated for handshake-era clients; present headers must agree with the body.
+fn check_routing_headers(req: &HttpMcpRequest<'_>, parsed: &Value) -> Option<RpcError> {
+    if let Some(version) = req.protocol_version.map(str::trim)
+        && !protocol::is_supported_version(version)
+    {
+        return Some(protocol::unsupported_version_error(version));
+    }
+
+    // Routing headers describe a single request; batches are a handshake-era feature.
+    let Value::Object(frame) = parsed else {
+        return None;
+    };
+    let body_method = frame.get("method").and_then(Value::as_str).unwrap_or("");
+
+    if let Some(header) = req.mcp_method.map(str::trim)
+        && header != body_method
+    {
+        return Some(header_mismatch("Mcp-Method", header, body_method));
+    }
+
+    if let Some(header) = req.mcp_name.map(str::trim) {
+        let params = frame.get("params").unwrap_or(&Value::Null);
+        let body_name = protocol::routing_name(body_method, params).unwrap_or("");
+        if header != body_name {
+            return Some(header_mismatch("Mcp-Name", header, body_name));
+        }
+    }
+    None
+}
+
+fn header_mismatch(header: &str, header_value: &str, body_value: &str) -> RpcError {
+    RpcError::new(
+        ERR_HEADER_MISMATCH,
+        format!("Header mismatch: {header} `{header_value}` does not match request body `{body_value}`"),
+    )
+    .with_data(json!({ "header": header, "headerValue": header_value, "bodyValue": body_value }))
+}
+
 fn check_bearer_auth(header: Option<&str>, expected: &str) -> bool {
     let Some(raw) = header else {
         return false;
@@ -286,7 +394,7 @@ fn write_http_response(
         _ => "Internal Server Error",
     };
     let head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Mcp-Session-Id\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Mcp-Method, Mcp-Name, MCP-Protocol-Version, Mcp-Session-Id, traceparent, tracestate, baggage\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes())?;
@@ -358,5 +466,80 @@ mod tests {
         let arr: Vec<Value> = serde_json::from_str(&batch.body).unwrap();
         assert_eq!(arr.len(), 1);
         assert_eq!(arr[0]["id"], 9);
+    }
+
+    #[test]
+    fn streamable_http_validates_mcp_routing_and_version_headers() {
+        let mut store = Store::open_in_memory().unwrap();
+        store.create_project("httpdemo", None, None).unwrap();
+        let body = r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"},"name":"vos_list_projects","arguments":{}}}"#;
+
+        let ok = dispatch_http_mcp_request(
+            &mut store,
+            McpProfile::Full,
+            None,
+            &HttpMcpRequest {
+                method: "POST",
+                path: "/mcp",
+                mcp_method: Some("tools/call"),
+                mcp_name: Some("vos_list_projects"),
+                protocol_version: Some("2026-07-28"),
+                body,
+                ..HttpMcpRequest::default()
+            },
+        );
+        assert_eq!(ok.status, 200);
+        let parsed: Value = serde_json::from_str(&ok.body).unwrap();
+        assert_eq!(parsed["result"]["resultType"], "complete");
+
+        let wrong_method = dispatch_http_mcp_request(
+            &mut store,
+            McpProfile::Full,
+            None,
+            &HttpMcpRequest {
+                method: "POST",
+                path: "/mcp",
+                mcp_method: Some("tools/list"),
+                body,
+                ..HttpMcpRequest::default()
+            },
+        );
+        assert_eq!(wrong_method.status, 400);
+        let parsed: Value = serde_json::from_str(&wrong_method.body).unwrap();
+        assert_eq!(parsed["error"]["code"], protocol::ERR_HEADER_MISMATCH);
+        assert_eq!(parsed["id"], 3);
+
+        let wrong_name = dispatch_http_mcp_request(
+            &mut store,
+            McpProfile::Full,
+            None,
+            &HttpMcpRequest {
+                method: "POST",
+                path: "/mcp",
+                mcp_method: Some("tools/call"),
+                mcp_name: Some("vos_status"),
+                body,
+                ..HttpMcpRequest::default()
+            },
+        );
+        assert_eq!(wrong_name.status, 400);
+        let parsed: Value = serde_json::from_str(&wrong_name.body).unwrap();
+        assert_eq!(parsed["error"]["code"], protocol::ERR_HEADER_MISMATCH);
+
+        let bad_version = dispatch_http_mcp_request(
+            &mut store,
+            McpProfile::Full,
+            None,
+            &HttpMcpRequest {
+                method: "POST",
+                path: "/mcp",
+                protocol_version: Some("2030-01-01"),
+                body,
+                ..HttpMcpRequest::default()
+            },
+        );
+        assert_eq!(bad_version.status, 400);
+        let parsed: Value = serde_json::from_str(&bad_version.body).unwrap();
+        assert_eq!(parsed["error"]["code"], protocol::ERR_UNSUPPORTED_PROTOCOL_VERSION);
     }
 }

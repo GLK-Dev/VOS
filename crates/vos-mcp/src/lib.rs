@@ -1,6 +1,10 @@
-//! Stateless JSON-RPC 2.0 MCP server for VOS over newline-delimited stdio.
+//! Stateless JSON-RPC 2.0 MCP server for VOS over newline-delimited stdio and Streamable HTTP.
+//!
+//! Serves both MCP protocol generations: the handshake era (`initialize`, `2024-11-05` …
+//! `2025-11-25`) and the stateless `2026-07-28` revision negotiated per request via `_meta`.
 
 pub mod http;
+pub mod protocol;
 mod resources;
 mod tools;
 
@@ -10,9 +14,15 @@ use serde_json::{Value, json};
 use thiserror::Error;
 use vos_store::{Store, StoreError};
 
-pub use http::{HttpMcpOptions, HttpMcpResponse, dispatch_http_mcp_frame, serve_http};
+pub use http::{
+    HttpMcpOptions, HttpMcpRequest, HttpMcpResponse, dispatch_http_mcp_frame,
+    dispatch_http_mcp_request, serve_http,
+};
+pub use protocol::{LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS};
 
-/// Default MCP protocol revision advertised during handshake.
+use protocol::{Negotiated, RpcError};
+
+/// Fallback handshake revision answered to `initialize` when the client asks for nothing usable.
 pub const PROTOCOL_VERSION: &str = "2024-11-05";
 
 /// Errors produced while serving MCP JSON-RPC requests or dispatching tools.
@@ -123,94 +133,102 @@ pub fn handle_request_with_profile(
     let req_id = id?;
     let params = req.get("params").cloned().unwrap_or(Value::Null);
 
+    let generation = match protocol::negotiate(&params) {
+        Ok(g) => g,
+        Err(err) => return Some(err.into_value(req_id)),
+    };
+
+    Some(match dispatch(store, method, &params, profile, &generation) {
+        Ok(result) => {
+            let result = match generation {
+                Negotiated::Legacy => result,
+                Negotiated::Stateless(_) => protocol::decorate_stateless_result(method, result),
+            };
+            json_rpc_ok(req_id, result)
+        }
+        Err(err) => err.into_value(req_id),
+    })
+}
+
+fn dispatch(
+    store: &mut Store,
+    method: &str,
+    params: &Value,
+    profile: McpProfile,
+    generation: &Negotiated,
+) -> Result<Value, RpcError> {
     match method {
-        "initialize" => Some(json_rpc_ok(req_id, build_initialize_result(&params))),
-        "ping" => Some(json_rpc_ok(req_id, json!({}))),
+        "server/discover" => Ok(protocol::discover_result()),
+        "initialize" => match generation {
+            Negotiated::Legacy => Ok(build_initialize_result(params)),
+            Negotiated::Stateless(version) => Err(RpcError::new(
+                -32601,
+                format!(
+                    "Method not found: initialize is not part of protocol {version}; use server/discover"
+                ),
+            )),
+        },
+        // Removed in 2026-07-28 but kept as a harmless liveness probe for every generation.
+        "ping" => Ok(json!({})),
         "tools/list" => {
             let defs = match profile {
                 McpProfile::Core => tools::core_tool_definitions(),
                 McpProfile::Full => tools::tool_definitions(),
             };
-            Some(json_rpc_ok(req_id, json!({ "tools": defs })))
+            Ok(json!({ "tools": defs }))
         }
-        "tools/call" => Some(handle_tools_call(store, req_id, &params)),
-        "resources/list" => Some(match resources::list_resources(store) {
-            Ok(payload) => json_rpc_ok(req_id, payload),
-            Err(err) => mcp_error_rpc(req_id, err),
-        }),
-        "resources/read" => Some(match resources::read_resource(store, &params) {
-            Ok(payload) => json_rpc_ok(req_id, payload),
-            Err(err) => mcp_error_rpc(req_id, err),
-        }),
-        "prompts/list" => Some(json_rpc_ok(req_id, resources::list_prompts())),
-        "prompts/get" => Some(match resources::get_prompt(store, &params) {
-            Ok(payload) => json_rpc_ok(req_id, payload),
-            Err(err) => mcp_error_rpc(req_id, err),
-        }),
-        _ => Some(json_rpc_error(
-            req_id,
-            -32601,
-            &format!("Method not found: {method}"),
-        )),
+        "tools/call" => handle_tools_call(store, params),
+        "resources/list" => resources::list_resources(store).map_err(mcp_error_rpc),
+        "resources/templates/list" => Ok(resources::list_resource_templates()),
+        "resources/read" => resources::read_resource(store, params).map_err(mcp_error_rpc),
+        "prompts/list" => Ok(resources::list_prompts()),
+        "prompts/get" => resources::get_prompt(store, params).map_err(mcp_error_rpc),
+        _ => Err(RpcError::new(-32601, format!("Method not found: {method}"))),
     }
 }
 
 fn build_initialize_result(params: &Value) -> Value {
-    let client_version = params
-        .get("protocolVersion")
-        .and_then(Value::as_str)
-        .filter(|v| v.starts_with("202"))
-        .unwrap_or(PROTOCOL_VERSION);
-
+    let requested = params.get("protocolVersion").and_then(Value::as_str);
     json!({
-        "protocolVersion": client_version,
-        "capabilities": {
-            "tools": { "listChanged": false },
-            "resources": { "subscribe": false, "listChanged": false },
-            "prompts": { "listChanged": false }
-        },
-        "serverInfo": {
-            "name": "vos",
-            "version": env!("CARGO_PKG_VERSION")
-        },
-        "instructions": "VOS Project Memory System. Start tasks with vos_continue or vos_status to orient in the project, use vos_search / vos_why / vos_graph / vos_show for targeted lookup, and track sessions with vos_session_start and vos_session_stop."
+        "protocolVersion": protocol::negotiate_initialize_version(requested),
+        "capabilities": protocol::server_capabilities(),
+        "serverInfo": protocol::server_info(),
+        "instructions": protocol::SERVER_INSTRUCTIONS
     })
 }
 
-
-fn mcp_error_rpc(req_id: Value, err: McpError) -> Value {
+fn mcp_error_rpc(err: McpError) -> RpcError {
     match err {
-        McpError::InvalidParams(msg) => json_rpc_error(req_id, -32602, &msg),
-        other => json_rpc_error(req_id, -32000, &other.to_string()),
+        McpError::InvalidParams(msg) => RpcError::new(-32602, msg),
+        // MCP 2026-07-28 reports missing resources/prompts targets as invalid params.
+        McpError::Store(StoreError::NotFound(kind, name)) => {
+            RpcError::new(-32602, format!("{kind} not found: {name}"))
+        }
+        other => RpcError::new(-32000, other.to_string()),
     }
 }
-fn handle_tools_call(store: &mut Store, req_id: Value, params: &Value) -> Value {
+
+fn handle_tools_call(store: &mut Store, params: &Value) -> Result<Value, RpcError> {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
-        return json_rpc_error(req_id, -32602, "Invalid params: missing tool name");
+        return Err(RpcError::new(-32602, "Invalid params: missing tool name"));
     };
     let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
 
     match tools::execute_tool(store, name, &arguments) {
         Ok(payload) => match serde_json::to_string(&payload) {
-            Ok(text) => json_rpc_ok(
-                req_id,
-                json!({
-                    "content": [{ "type": "text", "text": text }],
-                    "isError": false
-                }),
-            ),
-            Err(err) => json_rpc_error(req_id, -32603, &format!("Serialization failure: {err}")),
+            Ok(text) => Ok(json!({
+                "content": [{ "type": "text", "text": text }],
+                "isError": false
+            })),
+            Err(err) => Err(RpcError::new(-32603, format!("Serialization failure: {err}"))),
         },
         Err(McpError::UnknownTool(tool)) => {
-            json_rpc_error(req_id, -32602, &format!("Unknown tool: {tool}"))
+            Err(RpcError::new(-32602, format!("Unknown tool: {tool}")))
         }
-        Err(err) => json_rpc_ok(
-            req_id,
-            json!({
-                "content": [{ "type": "text", "text": format!("Error: {err}") }],
-                "isError": true
-            }),
-        ),
+        Err(err) => Ok(json!({
+            "content": [{ "type": "text", "text": format!("Error: {err}") }],
+            "isError": true
+        })),
     }
 }
 
@@ -223,15 +241,9 @@ fn json_rpc_ok(id: Value, result: Value) -> Value {
 }
 
 pub(crate) fn json_rpc_error(id: Value, code: i64, message: &str) -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "error": {
-            "code": code,
-            "message": message
-        }
-    })
+    RpcError::new(code, message).into_value(id)
 }
+
 
 #[cfg(test)]
 mod tests {
@@ -489,5 +501,123 @@ mod tests {
             "params": { "name": "vos_callers", "arguments": { "project": "fullmcp", "symbol": "v" } }
         })).unwrap();
         assert_eq!(ca["result"]["isError"], false);
+    }
+
+    fn rpc(store: &mut Store, frame: Value) -> Value {
+        handle_request(store, &frame).unwrap()
+    }
+
+    fn stateless_params(extra: Value) -> Value {
+        let mut params = json!({
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": { "name": "conformance", "version": "1" }
+            }
+        });
+        if let (Some(dst), Value::Object(src)) = (params.as_object_mut(), extra) {
+            dst.extend(src);
+        }
+        params
+    }
+
+    #[test]
+    fn stateless_2026_generation_conformance() {
+        let (_tmp, mut store) = setup_store();
+
+        // server/discover works without any handshake and is cacheable.
+        let disc = rpc(&mut store, json!({"jsonrpc":"2.0","id":1,"method":"server/discover","params":stateless_params(json!({}))}));
+        let r = &disc["result"];
+        assert_eq!(r["supportedVersions"][0], LATEST_PROTOCOL_VERSION);
+        assert_eq!(r["resultType"], "complete");
+        assert_eq!(r["cacheScope"], "public");
+        assert!(r["ttlMs"].as_u64().is_some());
+        assert_eq!(r["serverInfo"]["name"], "vos");
+        assert_eq!(r["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "vos");
+
+        // Cacheable list results carry ttlMs + cacheScope.
+        for method in ["tools/list", "prompts/list", "resources/list", "resources/templates/list"] {
+            let resp = rpc(&mut store, json!({"jsonrpc":"2.0","id":2,"method":method,"params":stateless_params(json!({}))}));
+            assert_eq!(resp["result"]["resultType"], "complete", "{method}");
+            assert!(resp["result"]["ttlMs"].as_u64().is_some(), "{method}");
+            assert!(resp["result"]["cacheScope"].is_string(), "{method}");
+        }
+        let read = rpc(&mut store, json!({"jsonrpc":"2.0","id":3,"method":"resources/read","params":stateless_params(json!({"uri":"vos://project/demo/facts"}))}));
+        assert_eq!(read["result"]["cacheScope"], "private");
+
+        // tools/call results are complete but not cacheable.
+        let call = rpc(&mut store, json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":stateless_params(json!({"name":"vos_list_projects","arguments":{}}))}));
+        assert_eq!(call["result"]["resultType"], "complete");
+        assert_eq!(call["result"]["isError"], false);
+        assert!(call["result"].get("ttlMs").is_none());
+
+        // Missing resource targets map to -32602.
+        let missing = rpc(&mut store, json!({"jsonrpc":"2.0","id":5,"method":"resources/read","params":stateless_params(json!({"uri":"vos://project/nope/facts"}))}));
+        assert_eq!(missing["error"]["code"], -32602);
+
+        // Unsupported revisions are rejected with -32022 and the supported list.
+        let bad = rpc(&mut store, json!({"jsonrpc":"2.0","id":6,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2099-01-01"}}}));
+        assert_eq!(bad["error"]["code"], protocol::ERR_UNSUPPORTED_PROTOCOL_VERSION);
+        assert!(bad["error"]["data"]["supported"].as_array().unwrap().len() >= 2);
+
+        // initialize does not exist in the stateless generation.
+        let init = rpc(&mut store, json!({"jsonrpc":"2.0","id":7,"method":"initialize","params":stateless_params(json!({"protocolVersion":"2026-07-28"}))}));
+        assert_eq!(init["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn legacy_handshake_generation_conformance() {
+        let (_tmp, mut store) = setup_store();
+        for (asked, answered) in [
+            ("2024-11-05", "2024-11-05"),
+            ("2025-06-18", "2025-06-18"),
+            ("2025-11-25", "2025-11-25"),
+            ("2026-07-28", "2025-11-25"),
+        ] {
+            let init = rpc(&mut store, json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":asked}}));
+            assert_eq!(init["result"]["protocolVersion"], answered, "{asked}");
+            assert_eq!(init["result"]["serverInfo"]["name"], "vos");
+        }
+        // Legacy results keep their original shape (no stateless decoration).
+        let list = rpc(&mut store, json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
+        assert!(list["result"].get("resultType").is_none());
+        assert!(list["result"].get("ttlMs").is_none());
+        let ping = rpc(&mut store, json!({"jsonrpc":"2.0","id":3,"method":"ping"}));
+        assert_eq!(ping["result"], json!({}));
+        // server/discover is available to legacy clients too.
+        let disc = rpc(&mut store, json!({"jsonrpc":"2.0","id":4,"method":"server/discover"}));
+        assert_eq!(disc["result"]["supportedVersions"][0], LATEST_PROTOCOL_VERSION);
+    }
+
+    #[test]
+    fn tools_list_is_deterministic_and_matches_snapshot() {
+        let (_tmp, mut store) = setup_store();
+        let first = rpc(&mut store, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        let second = rpc(&mut store, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}));
+        assert_eq!(
+            serde_json::to_string(&first).unwrap(),
+            serde_json::to_string(&second).unwrap()
+        );
+
+        let names: Vec<&str> = first["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        let mut unique = names.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), names.len(), "duplicate tool names");
+
+        let snapshot: Vec<&str> = include_str!("../tests/snapshots/tools_list_full.txt")
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        assert_eq!(
+            names, snapshot,
+            "tools/list order changed; update crates/vos-mcp/tests/snapshots/tools_list_full.txt intentionally"
+        );
     }
 }
