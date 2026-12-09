@@ -162,6 +162,11 @@ mandatory daemons, no LLM calls inside the core.
 
 1. **Merkle-tree incremental indexing**: hash chunks into directory trees, and re-index only
    changed subtrees. Also lets `.vos` sync diff fast between machines.
+   **Done (2026-12-09):** `index_tree` table with stat-signature leaves and directory hashes.
+   Unchanged files are reused without being read (racy-mtime guard of 2 s); structural changes
+   trigger a references-only rescan. `--full` forces a re-read. Measured on this repo: a repeat
+   run reuses 152/152 files, 1.95 s → 0.15 s. Per-chunk hashing is deferred, because files are
+   the unit of indexing.
 2. **Optional watcher** with `vos index --watch`. Opt-in, never mandatory.
 3. **`vos_ripple`**: given an edited symbol, return the callers, callees, tests and co-change set
    (from git history) for multi-file edits (F6).

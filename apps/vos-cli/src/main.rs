@@ -331,6 +331,9 @@ enum Commands {
         /// Include files ignored by .gitignore / .vosignore.
         #[arg(long)]
         no_ignore: bool,
+        /// Re-read every file instead of reusing unchanged index tree leaves.
+        #[arg(long)]
+        full: bool,
         /// Import compiler-accurate SCIP JSON definitions & call edges (`scip print --json`).
         #[arg(long)]
         scip: Option<PathBuf>,
@@ -1749,6 +1752,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
             project,
             all,
             no_ignore,
+            full,
             scip,
             semantic,
         } => {
@@ -1765,7 +1769,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     rep.scip_path, rep.project_name, rep.documents_scanned, rep.symbols_upserted, rep.edges_upserted
                 );
             } else if all {
-                let batch = index_all_projects(&mut store, no_ignore)?;
+                let batch = index_all_projects(&mut store, IndexOptions { no_ignore, full })?;
                 if semantic {
                     let sem = store.index_semantic_vectors(None)?;
                     if json {
@@ -1798,7 +1802,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     &mut store,
                     &target_path,
                     project.as_deref(),
-                    IndexOptions { no_ignore },
+                    IndexOptions { no_ignore, full },
                 )?;
                 if semantic {
                     let sem = store.index_semantic_vectors(project.as_deref())?;
@@ -1826,11 +1830,18 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     report.modified,
                     report.restored
                 );
-                println!("Unchanged: {}", report.unchanged);
+                println!(
+                    "Unchanged: {} (reused without reading: {})",
+                    report.unchanged, report.reused
+                );
                 println!("Deleted:   {}", report.deleted);
                 println!("Relations: {}", report.relations);
                 if report.skipped > 0 {
                     println!("Skipped:   {}", report.skipped);
+                }
+                println!("Dirs:      {} changed", report.changed_dirs);
+                if !report.root_hash.is_empty() {
+                    println!("Root hash: {}", report.root_hash);
                 }
                 println!("Elapsed:   {:.2}s", report.elapsed.as_secs_f64());
             }
@@ -4346,6 +4357,9 @@ struct JsonIndexReport {
     deleted: usize,
     skipped: usize,
     relations: usize,
+    reused: usize,
+    changed_dirs: usize,
+    root_hash: String,
     elapsed_ms: u128,
 }
 
@@ -4803,6 +4817,9 @@ impl From<&vos_indexer::IndexReport> for JsonIndexReport {
             deleted: report.deleted,
             skipped: report.skipped,
             relations: report.relations,
+            reused: report.reused,
+            changed_dirs: report.changed_dirs,
+            root_hash: report.root_hash.clone(),
             elapsed_ms: report.elapsed.as_millis(),
         }
     }
@@ -4828,7 +4845,7 @@ struct JsonAllIndexReport {
     total_relations: usize,
 }
 
-fn index_all_projects(store: &mut Store, no_ignore: bool) -> Result<JsonAllIndexReport> {
+fn index_all_projects(store: &mut Store, options: IndexOptions) -> Result<JsonAllIndexReport> {
     let projects = store.list_projects()?;
     let mut entries = Vec::new();
     let mut skipped_projects = Vec::new();
@@ -4854,7 +4871,7 @@ fn index_all_projects(store: &mut Store, no_ignore: bool) -> Result<JsonAllIndex
             store,
             root_path,
             Some(&item.project.name),
-            IndexOptions { no_ignore },
+            options,
         )?;
         total_scanned += report.scanned;
         total_added += report.added;
@@ -5016,7 +5033,7 @@ fn refresh_project_index_if_present(store: &mut Store, project_name: &str) -> Re
                 store,
                 root_path,
                 Some(&proj.name),
-                IndexOptions { no_ignore: false },
+                IndexOptions::default(),
             )?;
         }
     }

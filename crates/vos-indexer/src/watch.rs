@@ -85,6 +85,7 @@ where
     let canonical_root = canonicalize_path(root)?;
     let idx_opts = IndexOptions {
         no_ignore: options.no_ignore,
+        ..IndexOptions::default()
     };
 
     let initial = index_path_with_options(store, root, project_name, idx_opts)?;

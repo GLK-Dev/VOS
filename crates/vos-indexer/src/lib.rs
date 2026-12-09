@@ -13,17 +13,22 @@ pub use watch::{WatchOptions, compute_tree_signature, watch_path_with_options};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use ignore::WalkBuilder;
 use thiserror::Error;
 use tracing::{info, warn};
 use vos_core::VosError;
+use sha2::{Digest, Sha256};
 use vos_core::util::{
     canonicalize_path, classify_path, fingerprint_file, is_noise_path, is_path_within,
+    normalize_display_path,
 };
-use vos_store::{ActiveObjectRef, Store, StoreError, UpsertObjectInput, UpsertOutcome};
+use vos_store::{
+    ActiveObjectRef, IndexTreeNode, IndexedObjectState, Store, StoreError, UpsertObjectInput,
+    UpsertOutcome,
+};
 
 use relations::{RawRef, ScannedObjectRefs, extract_refs, resolve_relations};
 use symbols::extract_symbols;
@@ -31,6 +36,11 @@ use vos_core::{SymbolEdgeInput, SymbolInput};
 
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 const CHUNK_CHAR_LIMIT: usize = 1000;
+/// Bumped whenever extraction output changes, so stored stat signatures no
+/// longer match and every file is re-read once.
+pub const INDEX_FORMAT_VERSION: u32 = 1;
+/// Files modified this close to the run start are not trusted by stat alone.
+const RACY_MTIME_WINDOW: Duration = Duration::from_secs(2);
 const IGNORED_DIRS: &[&str] = &[
     ".git",
     ".cargo",
@@ -63,6 +73,8 @@ pub enum IndexerError {
 pub struct IndexOptions {
     /// When true, ignores `.gitignore` / `.vosignore` rules (hard-ignored dirs still apply).
     pub no_ignore: bool,
+    /// When true, re-reads every file instead of reusing unchanged tree leaves.
+    pub full: bool,
 }
 
 /// Summary counters and timing produced by `index_path`.
@@ -76,6 +88,12 @@ pub struct IndexReport {
     pub deleted: usize,
     pub skipped: usize,
     pub relations: usize,
+    /// Files reused from the index tree without being read (counted in `unchanged`).
+    pub reused: usize,
+    /// Directory nodes added, rehashed or removed in the index tree.
+    pub changed_dirs: usize,
+    /// Merkle hash of the indexed root after this run.
+    pub root_hash: String,
     pub elapsed: Duration,
 }
 
@@ -118,7 +136,141 @@ pub fn index_path(
     index_path_with_options(store, root, project_name, IndexOptions::default())
 }
 
+/// One regular file found by the walk, with the metadata needed to decide
+/// whether it must be re-read.
+struct StatEntry {
+    path: PathBuf,
+    canonical: String,
+    size_bytes: u64,
+    modified_at: i64,
+    stat_sig: Option<String>,
+}
+
+/// A file whose stat signature and live object match the stored tree leaf.
+struct CleanFile {
+    path: PathBuf,
+    canonical: String,
+    size_bytes: u64,
+    object: IndexedObjectState,
+}
+
+/// Stat signature of a leaf: the extractor format version, size and mtime in
+/// nanoseconds. `None` when the mtime is too close to the run start to trust
+/// (a write within the same timestamp granule would go unnoticed), so the
+/// next run fingerprints the file again.
+fn stat_signature(size_bytes: u64, modified: Option<SystemTime>, run_started: SystemTime) -> Option<String> {
+    let modified = modified?;
+    let mtime_nanos = modified.duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    let racy_after = run_started.checked_sub(RACY_MTIME_WINDOW).unwrap_or(UNIX_EPOCH);
+    if modified >= racy_after {
+        return None;
+    }
+    Some(format!("v{INDEX_FORMAT_VERSION}:{size_bytes}:{mtime_nanos}"))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let digest = Sha256::digest(bytes);
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Builds directory nodes bottom-up: each directory hash covers its sorted
+/// children (`kind \0 name \0 hash`). Directories outside `root` are not
+/// emitted, so the root directory node carries the Merkle root.
+fn build_tree_nodes(root: &str, leaves: Vec<IndexTreeNode>) -> (Vec<IndexTreeNode>, String) {
+    let mut children: HashMap<String, Vec<(String, bool, String)>> = HashMap::new();
+    let mut dirs: HashSet<String> = HashSet::new();
+    let mut parent_of: HashMap<String, Option<String>> = HashMap::new();
+
+    let root_is_dir = Path::new(root).is_dir();
+    if root_is_dir {
+        dirs.insert(root.to_string());
+    }
+
+    let parent_within = |path: &str| -> Option<String> {
+        let parent = Path::new(path).parent()?;
+        let parent = normalize_display_path(parent);
+        is_path_within(&parent, root).then_some(parent)
+    };
+
+    let mut nodes = Vec::with_capacity(leaves.len());
+    for mut leaf in leaves {
+        leaf.parent = parent_within(&leaf.path);
+        let mut child = leaf.path.clone();
+        let mut parent = leaf.parent.clone();
+        while let Some(dir) = parent {
+            let next = parent_within(&dir);
+            let first_visit = dirs.insert(dir.clone());
+            if first_visit {
+                parent_of.insert(dir.clone(), next.clone());
+            }
+            children.entry(dir.clone()).or_default().push((child, false, String::new()));
+            if !first_visit {
+                break;
+            }
+            child = dir;
+            parent = next;
+        }
+        nodes.push(leaf);
+    }
+
+    let mut hashes: HashMap<String, String> =
+        nodes.iter().map(|n| (n.path.clone(), n.hash.clone())).collect();
+    let mut ordered: Vec<String> = dirs.into_iter().collect();
+    ordered.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+
+    for dir in ordered {
+        let mut lines: Vec<(String, bool, String)> = children
+            .remove(&dir)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(child, _, _)| {
+                let is_dir = parent_of.contains_key(&child) || child == root;
+                let hash = hashes.get(&child).cloned().unwrap_or_default();
+                let name = Path::new(&child)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| child.clone());
+                (name, is_dir, hash)
+            })
+            .collect();
+        lines.sort();
+        lines.dedup();
+        let mut buf = String::new();
+        for (name, is_dir, hash) in &lines {
+            buf.push(if *is_dir { 'd' } else { 'f' });
+            buf.push('\0');
+            buf.push_str(name);
+            buf.push('\0');
+            buf.push_str(hash);
+            buf.push('\n');
+        }
+        let hash = sha256_hex(buf.as_bytes());
+        hashes.insert(dir.clone(), hash.clone());
+        nodes.push(IndexTreeNode {
+            parent: parent_of.get(&dir).cloned().flatten(),
+            path: dir,
+            is_dir: true,
+            stat_sig: None,
+            hash,
+        });
+    }
+
+    let root_hash = hashes.get(root).cloned().unwrap_or_default();
+    (nodes, root_hash)
+}
+
 /// Scans `root` and idempotently synchronizes objects, chunks, and deletions in one transaction.
+///
+/// Files whose stat signature matches the stored Merkle tree leaf (and whose
+/// live object still carries the leaf hash) are reused without being read.
+/// When the set of files changed, reused files are re-read for references only
+/// so relations to added or restored files resolve. `options.full` disables
+/// reuse.
 pub fn index_path_with_options(
     store: &mut Store,
     root: &Path,
@@ -126,6 +278,7 @@ pub fn index_path_with_options(
     options: IndexOptions,
 ) -> Result<IndexReport, IndexerError> {
     let started = Instant::now();
+    let run_started = SystemTime::now();
     let canonical_root = canonicalize_path(root)?;
     let explicit_project_id = match project_name {
         Some(name) => {
@@ -137,15 +290,12 @@ pub fn index_path_with_options(
         None => None,
     };
 
-    info!(root = %canonical_root, project = ?project_name, no_ignore = options.no_ignore, "starting indexing run");
+    info!(root = %canonical_root, project = ?project_name, no_ignore = options.no_ignore, full = options.full, "starting indexing run");
 
     let mut report = IndexReport::default();
-    let mut seen_paths = HashSet::new();
-    let mut inputs = Vec::new();
-    let mut raw_refs_by_path: Vec<(String, Vec<RawRef>)> = Vec::new();
-    let mut symbols_by_path: HashMap<String, Vec<SymbolInput>> = HashMap::new();
-    let mut symbol_edges_by_path: HashMap<String, Vec<SymbolEdgeInput>> = HashMap::new();
 
+    // Pass 1: walk and stat.
+    let mut stats = Vec::new();
     for entry_result in walk_project_files(&canonical_root, options.no_ignore) {
         let entry = match entry_result {
             Ok(e) => e,
@@ -182,12 +332,72 @@ pub fn index_path_with_options(
         };
 
         let size_bytes = metadata.len();
-        let modified_at = metadata
-            .modified()
-            .ok()
+        let modified = metadata.modified().ok();
+        let modified_at = modified
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
+
+        stats.push(StatEntry {
+            path: path.to_path_buf(),
+            canonical: canonical_file,
+            size_bytes,
+            modified_at,
+            stat_sig: stat_signature(size_bytes, modified, run_started),
+        });
+    }
+
+    let stored_tree = store.load_index_tree(&canonical_root)?;
+
+    // Pass 2: reuse clean files, read and parse the rest.
+    let mut seen_paths = HashSet::new();
+    let mut leaves: Vec<IndexTreeNode> = Vec::with_capacity(stats.len());
+    let mut clean_files: Vec<CleanFile> = Vec::new();
+    let mut inputs = Vec::new();
+    let mut raw_refs_by_path: Vec<(String, Vec<RawRef>)> = Vec::new();
+    let mut symbols_by_path: HashMap<String, Vec<SymbolInput>> = HashMap::new();
+    let mut symbol_edges_by_path: HashMap<String, Vec<SymbolEdgeInput>> = HashMap::new();
+
+    for stat in stats {
+        let StatEntry {
+            path,
+            canonical: canonical_file,
+            size_bytes,
+            modified_at,
+            stat_sig,
+        } = stat;
+        let path = path.as_path();
+
+        let project_id = match explicit_project_id {
+            Some(ref pid) => Some(pid.clone()),
+            None => store.find_project_for_path(&canonical_file)?.map(|p| p.id),
+        };
+
+        if !options.full
+            && let Some(sig) = stat_sig.as_deref()
+            && let Some(leaf) = stored_tree.get(&canonical_file)
+            && !leaf.is_dir
+            && leaf.stat_sig.as_deref() == Some(sig)
+            && let Some(object) = leaf.object.as_ref()
+            && object.content_hash == leaf.hash
+            && object.project_id == project_id
+        {
+            seen_paths.insert(canonical_file.clone());
+            leaves.push(IndexTreeNode {
+                path: canonical_file.clone(),
+                parent: None,
+                is_dir: false,
+                stat_sig: stat_sig.clone(),
+                hash: leaf.hash.clone(),
+            });
+            clean_files.push(CleanFile {
+                path: path.to_path_buf(),
+                canonical: canonical_file,
+                size_bytes,
+                object: object.clone(),
+            });
+            continue;
+        }
 
         let content_hash = match fingerprint_file(path, size_bytes) {
             Ok(h) => h,
@@ -199,6 +409,13 @@ pub fn index_path_with_options(
         };
 
         seen_paths.insert(canonical_file.clone());
+        leaves.push(IndexTreeNode {
+            path: canonical_file.clone(),
+            parent: None,
+            is_dir: false,
+            stat_sig,
+            hash: content_hash.clone(),
+        });
 
         let kind = classify_path(path);
         let is_noise = is_noise_path(path);
@@ -235,11 +452,6 @@ pub fn index_path_with_options(
         symbols_by_path.insert(canonical_file.clone(), extracted_syms);
         symbol_edges_by_path.insert(canonical_file.clone(), extracted_edges);
 
-        let project_id = match explicit_project_id {
-            Some(ref pid) => Some(pid.clone()),
-            None => store.find_project_for_path(&canonical_file)?.map(|p| p.id),
-        };
-
         inputs.push(UpsertObjectInput {
             project_id,
             path: canonical_file,
@@ -253,6 +465,14 @@ pub fn index_path_with_options(
             chunks,
         });
     }
+
+    let stored_leaf_count = stored_tree.values().filter(|n| !n.is_dir).count();
+    let leaf_set_changed = stored_leaf_count != leaves.len()
+        || leaves.iter().any(|leaf| {
+            stored_tree
+                .get(&leaf.path)
+                .is_none_or(|stored| stored.is_dir)
+        });
 
     let project_roots: HashMap<String, String> = store
         .list_projects()?
@@ -325,12 +545,55 @@ pub fn index_path_with_options(
         }
     }
 
+    report.reused = clean_files.len();
+    report.unchanged += clean_files.len();
+
+    // Reused files keep their relations unless the file set changed, in which
+    // case their references may now resolve to added or restored files.
+    let structural = leaf_set_changed || report.added > 0 || report.restored > 0;
+    if structural {
+        for clean in &clean_files {
+            if clean.object.is_noise {
+                continue;
+            }
+            let kind = classify_path(&clean.path);
+            let raw_refs = if kind.is_text_indexable() && clean.size_bytes <= MAX_TEXT_BYTES {
+                read_utf8_text(&clean.path)
+                    .map(|text| extract_refs(&clean.path, kind, &text))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            scanned_ids.push(clean.object.id.clone());
+            scanned_refs.push(ScannedObjectRefs {
+                object_id: clean.object.id.clone(),
+                project_id: clean.object.project_id.clone(),
+                path: clean.canonical.clone(),
+                raw_refs,
+            });
+        }
+    }
+
     report.deleted =
         batch.mark_missing_deleted(&canonical_root, explicit_project_id.as_deref(), &seen_paths)?;
 
     let active_objects: Vec<_> = active_lookup_map.into_values().collect();
     let relations = resolve_relations(&scanned_refs, &active_objects, &project_roots);
     report.relations = batch.sync_relations(&scanned_ids, &relations)?;
+    if !structural {
+        let kept: Vec<String> = clean_files
+            .iter()
+            .filter(|clean| !clean.object.is_noise)
+            .map(|clean| clean.object.id.clone())
+            .collect();
+        report.relations += batch.count_outgoing_relations(&kept)?;
+    }
+
+    let (tree_nodes, root_hash) = build_tree_nodes(&canonical_root, leaves);
+    let tree_sync = batch.sync_index_tree(&canonical_root, &tree_nodes)?;
+    report.changed_dirs = tree_sync.changed_dirs;
+    report.root_hash = root_hash;
+
     batch.commit()?;
     report.elapsed = started.elapsed();
 
@@ -340,8 +603,10 @@ pub fn index_path_with_options(
         modified = report.modified,
         restored = report.restored,
         unchanged = report.unchanged,
+        reused = report.reused,
         deleted = report.deleted,
         skipped = report.skipped,
+        changed_dirs = report.changed_dirs,
         elapsed_ms = report.elapsed.as_millis(),
         "completed indexing run"
     );
@@ -539,7 +804,10 @@ mod tests {
             &mut store,
             &proj_dir,
             Some("ign"),
-            IndexOptions { no_ignore: true },
+            IndexOptions {
+                no_ignore: true,
+                ..IndexOptions::default()
+            },
         )
         .unwrap();
         assert_eq!(r2.scanned, 3);
@@ -630,5 +898,184 @@ mod relation_indexing_tests {
             )
             .unwrap();
         assert_eq!(graph_after.hubs[0].outgoing_count, 1);
+    }
+}
+
+#[cfg(test)]
+mod incremental_index_tests {
+    use std::fs;
+    use std::path::Path;
+    use std::time::{Duration, SystemTime};
+
+    use tempfile::TempDir;
+    use vos_store::Store;
+
+    use super::*;
+
+    /// Moves every file mtime an hour into the past so the racy-mtime guard
+    /// lets the next run trust stat signatures.
+    fn backdate(dir: &Path, offset_secs: u64) {
+        let when = SystemTime::now() - Duration::from_secs(3600 + offset_secs);
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                backdate(&path, offset_secs);
+            } else {
+                fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .unwrap()
+                    .set_modified(when)
+                    .unwrap();
+            }
+        }
+    }
+
+    fn backdate_file(path: &Path) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(1800))
+            .unwrap();
+    }
+
+    fn canon(path: &Path) -> String {
+        canonicalize_path(path).unwrap()
+    }
+
+    fn fixture() -> (TempDir, std::path::PathBuf, Store) {
+        let tmp = TempDir::new().unwrap();
+        let root = tmp.path().join("app");
+        fs::create_dir_all(root.join("src")).unwrap();
+        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::write(
+            root.join("README.md"),
+            "# App\nRead [Architecture](docs/ARCH.md) and [lib](src/lib.rs).\n",
+        )
+        .unwrap();
+        fs::write(root.join("src/lib.rs"), "pub mod util;\n").unwrap();
+        fs::write(root.join("src/util.rs"), "pub fn helper() {}\n").unwrap();
+        fs::write(root.join("docs/GUIDE.md"), "# Guide\nNothing here.\n").unwrap();
+        backdate(&root, 0);
+        let store = Store::open_in_memory().unwrap();
+        store.create_project("app", Some(root.as_path()), None).unwrap();
+        (tmp, root, store)
+    }
+
+    #[test]
+    fn unchanged_files_are_reused_without_reading() {
+        let (_tmp, root, mut store) = fixture();
+        let first = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(first.added, 4);
+        assert_eq!(first.reused, 0);
+        assert!(!first.root_hash.is_empty());
+        assert_eq!(first.changed_dirs, 3); // app, app/src, app/docs
+
+        let second = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(second.reused, 4);
+        assert_eq!(second.unchanged, 4);
+        assert_eq!(second.added + second.modified + second.deleted, 0);
+        assert_eq!(second.changed_dirs, 0);
+        assert_eq!(second.root_hash, first.root_hash);
+        assert_eq!(second.relations, first.relations);
+        assert_eq!(
+            store.index_tree_hash(&canon(&root)).unwrap(),
+            Some(first.root_hash)
+        );
+    }
+
+    #[test]
+    fn modifying_one_file_rehashes_only_its_ancestors() {
+        let (_tmp, root, mut store) = fixture();
+        let first = index_path(&mut store, &root, Some("app")).unwrap();
+        let docs_hash = store.index_tree_hash(&canon(&root.join("docs"))).unwrap();
+        let src_hash = store.index_tree_hash(&canon(&root.join("src"))).unwrap();
+
+        fs::write(root.join("src/util.rs"), "pub fn helper() -> u8 { 1 }\n").unwrap();
+        backdate_file(&root.join("src/util.rs"));
+        let second = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(second.modified, 1);
+        assert_eq!(second.reused, 3);
+        assert_eq!(second.changed_dirs, 2); // app/src and app
+        assert_ne!(second.root_hash, first.root_hash);
+        assert_eq!(
+            store.index_tree_hash(&canon(&root.join("docs"))).unwrap(),
+            docs_hash
+        );
+        assert_ne!(
+            store.index_tree_hash(&canon(&root.join("src"))).unwrap(),
+            src_hash
+        );
+    }
+
+    #[test]
+    fn added_file_resolves_references_from_reused_files() {
+        let (_tmp, root, mut store) = fixture();
+        let first = index_path(&mut store, &root, Some("app")).unwrap();
+
+        fs::write(root.join("docs/ARCH.md"), "# Architecture\n").unwrap();
+        backdate_file(&root.join("docs/ARCH.md"));
+        let second = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(second.added, 1);
+        assert_eq!(second.reused, 4);
+        // README.md was reused but re-read for references: its link to the new
+        // docs/ARCH.md now resolves.
+        assert_eq!(second.relations, first.relations + 1);
+    }
+
+    #[test]
+    fn deleted_file_drops_its_tree_node() {
+        let (_tmp, root, mut store) = fixture();
+        index_path(&mut store, &root, Some("app")).unwrap();
+        let guide = canon(&root.join("docs/GUIDE.md"));
+        assert!(store.index_tree_hash(&guide).unwrap().is_some());
+
+        fs::remove_file(root.join("docs/GUIDE.md")).unwrap();
+        let second = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(second.deleted, 1);
+        assert_eq!(second.reused, 3);
+        assert!(store.index_tree_hash(&guide).unwrap().is_none());
+        // docs/ is now empty and no longer part of the tree.
+        assert!(
+            store
+                .index_tree_hash(&canon(&root.join("docs")))
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn full_option_and_fresh_mtimes_disable_reuse() {
+        let (_tmp, root, mut store) = fixture();
+        let first = index_path(&mut store, &root, Some("app")).unwrap();
+
+        let full = index_path_with_options(
+            &mut store,
+            &root,
+            Some("app"),
+            IndexOptions {
+                full: true,
+                ..IndexOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(full.reused, 0);
+        assert_eq!(full.unchanged, 4);
+        assert_eq!(full.root_hash, first.root_hash);
+
+        // A file touched just now is within the racy window: it is re-read on
+        // this run and the next one.
+        fs::File::options()
+            .write(true)
+            .open(root.join("src/lib.rs"))
+            .unwrap()
+            .set_modified(SystemTime::now())
+            .unwrap();
+        let racy = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(racy.reused, 3);
+        let again = index_path(&mut store, &root, Some("app")).unwrap();
+        assert_eq!(again.reused, 3);
+        assert_eq!(again.unchanged, 4);
     }
 }

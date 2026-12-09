@@ -37,6 +37,21 @@ Search ranking (symbol-aware scoring, `crates/vos-store/src/search.rs`):
 - **Relative score floor:** Query results drop hits scoring below 25% of the top hit (the top hit is always kept; nothing is dropped when the top score is not positive). Measured on 2026-12-09, gold F1@5 rose from 0.376 to **0.624** (baseline 0.396), MRR stayed at 1.000, and recall@5 and yield went from 1.000 to 0.967 because `ledger-compaction` loses its weakly scored second gold file. The CI threshold `min_f1` was raised from 0.35 to 0.55. The live suite is unchanged (Top-5 43/45, MRR 0.778, cross-project recall 5/6) while returning 234 hits instead of 250.
 - **Plain-word symbol names:** The symbol boost also applies to short queries when every content term (3+ characters, not a stopword) of a multi-term query lands in one defined symbol, so `active area` reaches `compute_active_areas` / `ActiveArea`. Measured on 2026-12-09: gold unchanged (MRR 1.000, F1@5 0.624); live Top-5 rose from 43/45 to **44/45** and MRR from 0.778 to 0.780. The remaining miss, `clippy`, is left as is: its expected `deny.toml` never mentions clippy, and the files ranked above `CONTRIBUTING.md` (audit reports, `scripts/test_all.ps1`) discuss clippy more often.
 
+Phase D (`v3.4`) Merkle incremental index:
+
+- **Index tree (migration `0013_index_tree.sql`, `crates/vos-store/src/index_tree.rs`):** Each indexed file has a leaf with a stat signature (`v{INDEX_FORMAT_VERSION}:{size}:{mtime_nanos}`) and its content hash. Each directory has a node hashed over its sorted children. The indexed root carries the root hash.
+- **Reuse without reading:** A file is skipped if all of these match the previous run:
+  - its stat signature;
+  - the live object's content hash;
+  - its project.
+
+  The file's relations and symbols are kept.
+- **Racy-mtime guard:** Files modified within 2 s of the run start get no stat signature and are re-read next time.
+- **Re-reading references:** When the file set changes (adds, restores or deletions), clean text files are re-read for references only. Links to new files therefore resolve.
+- **`vos index --full` / `vos_index {"full": true}`:** Re-read everything.
+- **Reports:** `reused`, `changed_dirs` and `root_hash` are added to the CLI, JSON and MCP output.
+- **Measured on this repository (152 files):** A repeat run reuses 152/152 files with 0 changed directories, the same root hash and the same 342 relations. Time drops from 1.95 s to 0.15 s.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

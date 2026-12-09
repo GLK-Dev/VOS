@@ -27,6 +27,9 @@ struct McpIndexReport {
     deleted: usize,
     skipped: usize,
     relations: usize,
+    reused: usize,
+    changed_dirs: usize,
+    root_hash: String,
     elapsed_ms: u128,
 }
 
@@ -42,6 +45,9 @@ impl McpIndexReport {
             deleted: report.deleted,
             skipped: report.skipped,
             relations: report.relations,
+            reused: report.reused,
+            changed_dirs: report.changed_dirs,
+            root_hash: report.root_hash.clone(),
             elapsed_ms: report.elapsed.as_millis(),
         }
     }
@@ -182,7 +188,8 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                     "project": { "type": "string", "description": "Project name; uses stored root_path if path is omitted." },
                     "path": { "type": "string", "description": "Filesystem path to index." },
                     "all": { "type": "boolean", "description": "Refresh all registered projects." },
-                    "no_ignore": { "type": "boolean", "description": "Include files ignored by .gitignore/.vosignore." }
+                    "no_ignore": { "type": "boolean", "description": "Include files ignored by .gitignore/.vosignore." },
+                    "full": { "type": "boolean", "description": "Re-read every file instead of reusing unchanged index tree leaves." }
                 },
                 "additionalProperties": false
             }
@@ -1206,6 +1213,7 @@ fn handle_graph(store: &Store, args: &Value) -> Result<Value, McpError> {
 fn handle_index(store: &mut Store, args: &Value) -> Result<Value, McpError> {
     let all = opt_bool(args, "all")?.unwrap_or(false);
     let no_ignore = opt_bool(args, "no_ignore")?.unwrap_or(false);
+    let full = opt_bool(args, "full")?.unwrap_or(false);
     let project = opt_str(args, "project")?.map(ToString::to_string);
     let path = opt_str(args, "path")?.map(PathBuf::from);
 
@@ -1235,7 +1243,7 @@ fn handle_index(store: &mut Store, args: &Value) -> Result<Value, McpError> {
                 store,
                 root_path,
                 Some(&item.project.name),
-                IndexOptions { no_ignore },
+                IndexOptions { no_ignore, full },
             )?;
             total_scanned += report.scanned;
             total_added += report.added;
@@ -1284,7 +1292,7 @@ fn handle_index(store: &mut Store, args: &Value) -> Result<Value, McpError> {
         store,
         &target_path,
         project.as_deref(),
-        IndexOptions { no_ignore },
+        IndexOptions { no_ignore, full },
     )?;
     Ok(serde_json::to_value(McpIndexReport::from_report(
         project,

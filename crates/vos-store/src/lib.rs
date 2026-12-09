@@ -15,6 +15,7 @@ mod git;
 mod graph;
 mod guard;
 mod hud;
+mod index_tree;
 mod packer;
 mod playbook;
 mod insight;
@@ -45,6 +46,7 @@ pub use friction::FrictionInput;
 pub use graph::ActiveObjectRef;
 pub use guard::{GuardRule, parse_vos_rules_toml};
 pub use hud::render_constellation_ascii;
+pub use index_tree::{IndexTreeEntry, IndexTreeNode, IndexTreeSync, IndexedObjectState};
 pub use packer::estimate_tokens;
 pub use playbook::{MemoryKindCount, MemoryTaxonomy, PlaybookOptions, SkillExport};
 pub use search::{MIN_RELEVANT_TERM_COVERAGE, SearchFilters, is_relevant_coverage, text_term_coverage};
@@ -98,6 +100,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0012_fact_kind",
         include_str!("../../../migrations/0012_fact_kind.sql"),
+    ),
+    (
+        "0013_index_tree",
+        include_str!("../../../migrations/0013_index_tree.sql"),
     ),
 ];
 

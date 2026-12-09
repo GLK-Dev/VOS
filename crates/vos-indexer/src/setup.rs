@@ -114,6 +114,7 @@ pub fn init_project(store: &mut Store, opts: InitOptions<'_>) -> Result<InitRepo
             Some(&project.name),
             IndexOptions {
                 no_ignore: opts.no_ignore,
+                ..IndexOptions::default()
             },
         )?)
     } else {
