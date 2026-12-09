@@ -46,5 +46,8 @@ Stateless stdio **Model Context Protocol (MCP)** server crate for VOS (Velocity 
 - `vos_constellation`
 - `vos_roi`
 - `vos_discover`
+- `vos_repomap`
+- `vos_friction`
+- `vos_sync`
 
 Launch via `vos mcp` (optionally with `--db <path>` or `VOS_DB`).

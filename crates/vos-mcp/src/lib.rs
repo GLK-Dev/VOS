@@ -459,5 +459,26 @@ mod tests {
             "params": { "name": "vos_roi", "arguments": { "project": "fullmcp" } }
         })).unwrap();
         assert_eq!(roi["result"]["isError"], false);
+
+        let rm = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 28, "method": "tools/call",
+            "params": { "name": "vos_repomap", "arguments": { "project": "fullmcp" } }
+        })).unwrap();
+        assert_eq!(rm["result"]["isError"], false);
+
+        let fr = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 29, "method": "tools/call",
+            "params": { "name": "vos_friction", "arguments": {
+                "action": "add", "project": "fullmcp",
+                "symptom": "crash", "avoid": "unwrap", "file": "src/lib.rs"
+            } }
+        })).unwrap();
+        assert_eq!(fr["result"]["isError"], false);
+
+        let sy = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 30, "method": "tools/call",
+            "params": { "name": "vos_sync", "arguments": { "action": "export", "project": "fullmcp" } }
+        })).unwrap();
+        assert_eq!(sy["result"]["isError"], false);
     }
 }

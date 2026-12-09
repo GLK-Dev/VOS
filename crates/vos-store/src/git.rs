@@ -28,6 +28,19 @@ pub fn inspect_git_context(root_path: Option<&str>) -> Option<GitContext> {
     let status_text = String::from_utf8_lossy(&status_out.stdout);
     let mut ctx = parse_status_porcelain(&status_text)?;
 
+    if let Ok(wt_out) = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        && wt_out.status.success()
+    {
+        let wt = String::from_utf8_lossy(&wt_out.stdout).trim().replace('\\', "/");
+        if !wt.is_empty() {
+            ctx.worktree_path = Some(wt);
+        }
+    }
+
     if let Ok(log_out) = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -103,6 +116,7 @@ pub(crate) fn parse_status_porcelain(raw: &str) -> Option<GitContext> {
         last_commit_hash: None,
         last_commit_subject: None,
         last_commit_at: None,
+        worktree_path: None,
     })
 }
 

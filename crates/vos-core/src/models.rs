@@ -288,14 +288,16 @@ pub struct GitContext {
     pub staged_count: usize,
     pub modified_count: usize,
     pub untracked_count: usize,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed_files: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_commit_hash: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_commit_subject: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_commit_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
 }
 
 /// Single Git commit entry touching a target file (`vos archaeology`).
@@ -365,7 +367,7 @@ pub struct ProjectContinue {
     pub coverage_warnings: Vec<AreaCoverage>,
     pub dependency_hubs: Vec<GraphHub>,
     pub last_session: Option<WorkSession>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git: Option<GitContext>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub stale_facts_count: usize,
@@ -523,7 +525,7 @@ pub struct ProjectStatus {
     pub critical_areas: Vec<AreaRisk>,
     pub dependency_hubs: Vec<String>,
     pub risk_areas: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub git: Option<GitContext>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub stale_facts_count: usize,
@@ -1151,7 +1153,7 @@ pub struct SymbolRecord {
     pub id: String,
     pub object_id: String,
     pub path: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
     pub name: String,
     pub kind: SymbolKind,
@@ -1165,20 +1167,20 @@ pub struct SymbolRecord {
 pub struct FileSlice {
     pub path: String,
     pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
     pub total_lines: usize,
     pub start_line: usize,
     pub end_line: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matched_symbol: Option<String>,
     pub symbols: Vec<SymbolRecord>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
 }
 
 /// Lifecycle status of a hash-anchored project fact (`vos fact`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum FactStatus {
     Active,
     Stale,
@@ -1210,19 +1212,19 @@ impl fmt::Display for FactStatus {
 }
 
 /// Hash-anchored verified project fact stored in SQLite (`facts`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct ProjectFact {
     pub id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol: Option<String>,
     pub fact_text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor_hash: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     pub status: FactStatus,
     pub created_at: i64,
@@ -1237,24 +1239,28 @@ pub struct AreaLease {
     pub project_name: String,
     pub area: String,
     pub agent_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     pub claimed_at: i64,
     pub expires_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 
 /// Structured multi-agent / session handoff record (`vos handoff`).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct AgentHandoff {
     pub id: String,
     pub project_name: String,
     pub from_agent: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_agent: Option<String>,
     pub summary: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_step: Option<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
     pub created_at: i64,
 }
@@ -1263,13 +1269,13 @@ pub struct AgentHandoff {
 #[derive(Debug, Clone, Serialize)]
 pub struct RecallHit {
     pub source: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_name: Option<String>,
     pub ref_id: String,
     pub title: String,
     pub excerpt: String,
     pub timestamp: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub is_stale: Option<bool>,
 }
 
@@ -1280,7 +1286,7 @@ pub struct GuardViolation {
     pub from_path: String,
     pub kind: String,
     pub violation: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
 
@@ -1320,9 +1326,11 @@ pub struct PreflightReport {
     pub transitive_dependents: Vec<String>,
     pub co_change_partners: Vec<CoChangePartner>,
     pub anchored_facts: Vec<ProjectFact>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frictions: Vec<ProjectFriction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub active_leases: Vec<AreaLease>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_questions: Vec<String>,
     pub affected_tests: Vec<AffectedTest>,
     pub suggested_commands: Vec<String>,
@@ -1333,9 +1341,9 @@ pub struct PreflightReport {
 pub struct PackedItem {
     pub id: String,
     pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbol: Option<String>,
     pub title: String,
     pub content: String,
@@ -1377,7 +1385,7 @@ pub struct CalibrationWeights {
 #[derive(Debug, Clone, Serialize)]
 pub struct CalibrationReport {
     pub total_scored_sessions: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_filter: Option<String>,
     pub false_alarm_rate: f64,
     pub missed_difficulty_rate: f64,
@@ -1391,12 +1399,12 @@ pub struct CalibrationReport {
 #[derive(Debug, Clone, Serialize)]
 pub struct ConstellationNode {
     pub project_name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_path: Option<String>,
     pub health: ProjectHealth,
     pub active_objects: usize,
     pub dirty_files: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     pub predicted_difficulty: RecoveryDifficulty,
     pub risk_score: usize,
@@ -1404,7 +1412,7 @@ pub struct ConstellationNode {
     pub stale_facts_count: usize,
     pub active_leases_count: usize,
     pub open_questions_count: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_activity_at: Option<i64>,
     pub top_areas: Vec<String>,
 }
@@ -1434,7 +1442,7 @@ pub struct RoiCommandStats {
 /// Aggregated token-savings & latency ROI telemetry returned by `vos roi`.
 #[derive(Debug, Clone, Serialize)]
 pub struct RoiReport {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_filter: Option<String>,
     pub total_calls: usize,
     pub total_baseline_tokens: usize,
@@ -1443,4 +1451,65 @@ pub struct RoiReport {
     pub savings_ratio: f64,
     pub avg_latency_ms: f64,
     pub by_command: Vec<RoiCommandStats>,
+}
+
+/// Single ranked file entry in a Personalized PageRank RepoMap (`vos repomap`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RepoMapEntry {
+    pub path: String,
+    pub rank_score: f64,
+    pub in_degree: usize,
+    pub out_degree: usize,
+    pub is_dirty: bool,
+    pub signatures: Vec<String>,
+    pub tokens: usize,
+}
+
+/// Token-budgeted Personalized PageRank architectural RepoMap (`vos repomap`).
+#[derive(Debug, Clone, Serialize)]
+pub struct RepoMapReport {
+    pub project_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
+    pub token_budget: usize,
+    pub used_tokens: usize,
+    pub total_nodes: usize,
+    pub entries: Vec<RepoMapEntry>,
+    pub rendered_markdown: String,
+}
+
+/// Hash-anchored negative/friction belief warning against recurring failures (`vos friction`).
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct ProjectFriction {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
+    pub symptom: String,
+    pub avoid_pattern: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_hash: Option<String>,
+    pub confidence: f64,
+    pub hits_count: usize,
+    pub status: FactStatus,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// Summary of Git-portable `.vos/memory.jsonl` export or import (`vos sync`).
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncReport {
+    pub project_name: String,
+    pub sync_path: String,
+    pub action: String,
+    pub facts_count: usize,
+    pub frictions_count: usize,
+    pub handoffs_count: usize,
+    pub imported_count: usize,
+    pub skipped_count: usize,
 }

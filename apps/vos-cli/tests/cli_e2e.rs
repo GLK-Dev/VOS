@@ -1760,3 +1760,68 @@ fn cli_v21_prefix_stable_pack_roi_hooks_and_mcp_resources_work() {
         .contains("VOS Context Pack"));
     assert_eq!(frames[2]["result"]["messages"][0]["role"], "user");
 }
+
+
+#[test]
+fn cli_v22_repomap_friction_and_sync_work_end_to_end() {
+    let dir = TempDir::new().unwrap();
+    let db1 = dir.path().join("vos1.db");
+    let db2 = dir.path().join("vos2.db");
+    let proj = dir.path().join("syncapp");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::write(
+        proj.join("src/hub.rs"),
+        "pub fn central_router(x: i32) -> i32 { x + 1 }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("src/main.rs"),
+        "mod hub;\nfn main() { let _ = hub::central_router(1); }\n",
+    )
+    .unwrap();
+    fs::write(proj.join("README.md"), "# SyncApp\nSee `src/hub.rs`.\n").unwrap();
+
+    assert_vos_ok(&db1, &["project", "create", "syncapp", proj.to_str().unwrap()]);
+    assert_vos_ok(&db1, &["index", proj.to_str().unwrap(), "--project", "syncapp"]);
+
+    let rm_json = assert_vos_ok(&db1, &["repomap", "syncapp", "--focus", "central_router", "--json"]);
+    let rm_val: serde_json::Value = serde_json::from_str(&rm_json).unwrap();
+    assert!(rm_val["used_tokens"].as_u64().unwrap() <= 2048);
+    assert!(rm_val["rendered_markdown"]
+        .as_str()
+        .unwrap()
+        .contains("central_router"));
+
+    assert_vos_ok(
+        &db1,
+        &[
+            "friction",
+            "add",
+            "syncapp",
+            "--symptom",
+            "Busy SQLite lock",
+            "--avoid",
+            "Parallel live DB writes",
+            "--file",
+            "src/hub.rs",
+        ],
+    );
+    let pre_json = assert_vos_ok(&db1, &["preflight", "syncapp", "src/hub.rs", "--json"]);
+    let pre_val: serde_json::Value = serde_json::from_str(&pre_json).unwrap();
+    assert_eq!(pre_val["frictions"].as_array().unwrap().len(), 1);
+
+    let exp_json = assert_vos_ok(&db1, &["sync", "export", "syncapp", "--json"]);
+    let exp_val: serde_json::Value = serde_json::from_str(&exp_json).unwrap();
+    assert_eq!(exp_val["frictions_count"], 1);
+    assert!(proj.join(".vos/memory.jsonl").is_file());
+
+    // Import into clean second DB and verify friction arrives automatically.
+    assert_vos_ok(&db2, &["project", "create", "syncapp", proj.to_str().unwrap()]);
+    assert_vos_ok(&db2, &["index", proj.to_str().unwrap(), "--project", "syncapp"]);
+    let imp_json = assert_vos_ok(&db2, &["sync", "import", "syncapp", "--json"]);
+    let imp_val: serde_json::Value = serde_json::from_str(&imp_json).unwrap();
+    assert_eq!(imp_val["imported_count"], 1);
+    let list_json = assert_vos_ok(&db2, &["friction", "list", "--project", "syncapp", "--json"]);
+    let list_arr: Vec<serde_json::Value> = serde_json::from_str(&list_json).unwrap();
+    assert_eq!(list_arr.len(), 1);
+}

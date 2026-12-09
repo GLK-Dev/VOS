@@ -41,6 +41,18 @@ pub(crate) fn list_resources(store: &Store) -> Result<Value, McpError> {
             "description": format!("Observed token savings and CLI/MCP latency telemetry for `{name}`."),
             "mimeType": "application/json"
         }));
+        resources.push(json!({
+            "uri": format!("vos://project/{name}/repomap"),
+            "name": format!("{name}: PageRank RepoMap"),
+            "description": format!("Personalized PageRank signature outline for `{name}` (2048t)."),
+            "mimeType": "text/markdown"
+        }));
+        resources.push(json!({
+            "uri": format!("vos://project/{name}/frictions"),
+            "name": format!("{name}: Friction Warnings"),
+            "description": format!("Negative belief / anti-pattern warnings for `{name}`."),
+            "mimeType": "application/json"
+        }));
     }
 
     Ok(json!({ "resources": resources }))
@@ -95,6 +107,14 @@ pub(crate) fn read_resource(store: &Store, params: &Value) -> Result<Value, McpE
         "roi" => {
             let roi = store.roi_report(Some(project))?;
             ("application/json", serde_json::to_string(&roi)?)
+        }
+        "repomap" => {
+            let rm = store.build_repomap(project, None, 2048)?;
+            ("text/markdown", rm.rendered_markdown)
+        }
+        "frictions" => {
+            let frics = store.list_frictions(Some(project), false, 60)?;
+            ("application/json", serde_json::to_string(&frics)?)
         }
         other => {
             return Err(McpError::InvalidParams(format!(

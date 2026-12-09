@@ -8,6 +8,7 @@ mod cognitive;
 mod concepts;
 mod decision;
 mod evolution;
+mod friction;
 mod experimental;
 mod git;
 mod graph;
@@ -17,9 +18,11 @@ mod packer;
 mod insight;
 mod queries;
 mod recovery;
+mod repomap;
 mod roi;
 mod search;
 mod symbols;
+mod sync;
 mod workflow;
 
 use std::collections::HashSet;
@@ -35,6 +38,7 @@ use vos_core::{DoctorReport, EventType, ObjectRecord, Project, ProjectSummary};
 pub use batch::{IndexBatch, RelationInput, UpsertObjectInput, UpsertOutcome};
 pub use benchmark::load_benchmark_cases;
 pub use cognitive::HandoffInput;
+pub use friction::FrictionInput;
 pub use graph::ActiveObjectRef;
 pub use guard::{GuardRule, parse_vos_rules_toml};
 pub use hud::render_constellation_ascii;
@@ -74,6 +78,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     (
         "0008_roi_metrics",
         include_str!("../../../migrations/0008_roi_metrics.sql"),
+    ),
+    (
+        "0009_friction_and_sync",
+        include_str!("../../../migrations/0009_friction_and_sync.sql"),
     ),
 ];
 

@@ -16,10 +16,10 @@ pub use models::{
     GraphDirection, GraphEdge, GraphHub, GraphTreeNode, GuardReport, GuardViolation,
     HubImportance, ObjectDetails, ObjectImpact, ObjectKind, ObjectRecord, ObjectWhy, PackedItem,
     PreflightReport, Project, ProjectActivity, ProjectContext, ProjectContinue, ProjectCoverage,
-    ProjectDrift, ProjectEvolution, ProjectFact, ProjectGraph, ProjectHealth, ProjectOwnership,
+    ProjectDrift, ProjectEvolution, ProjectFact, ProjectFriction, ProjectGraph, ProjectHealth, ProjectOwnership,
     ProjectResume, ProjectSnapshot, ProjectStart, ProjectStatus, ProjectSummary, QueryIntent,
-    RecallHit, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RelationType, RiskLevel, RoiCommandStats, RoiReport,
+    RecallHit, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RepoMapEntry, RepoMapReport, RelationType, RiskLevel, RoiCommandStats, RoiReport,
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchHit,
-    SearchSignal, SearchVisibility, SessionStats, SnapshotDiff, SymbolInput, SymbolKind,
+    SearchSignal, SearchVisibility, SessionStats, SnapshotDiff, SymbolInput, SyncReport, SymbolKind,
     SymbolRecord, TagSummary, WorkSession,
 };

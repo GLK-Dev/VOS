@@ -2,6 +2,14 @@
 
 All notable changes to **VOS (Velocity Orientation System)** are documented in this file.
 
+## [2.2.0] - 2026-12-09
+
+Sprint B (`v2.2`) Graph Intelligence, Negative/Friction Memory & Git-Portable Team Sync:
+
+- **Personalized PageRank RepoMap (`vos repomap` / `vos_repomap` / `vos://project/<name>/repomap`):** Runs 25-iteration Personalized PageRank over repository `relations` weighted by dirty `GitContext` files and `--focus` query seeds, rendering symbol signature outlines strictly inside `--budget` tokens (and feeding high-signal context into `vos pack`).
+- **Negative / Friction Memory (`vos friction` / `vos_friction` / `0009_friction_and_sync.sql`):** Hash-anchored `frictions` + `frictions_fts` warnings with deduplication/confidence reinforcement, automatic `[Stale]` invalidation on file edits, `vos recall` / `vos preflight` / `vos pack` integration.
+- **Git-Portable Team Sync (`vos sync export|import` / `vos_sync`):** Deterministic `.vos/memory.jsonl` export and idempotent import with local file-hash staleness verification.
+- **Worktree-Aware Leases (`GitContext.worktree_path` & `area_leases`):** Detects `git rev-parse --show-toplevel` worktree paths and branch names on claimed leases.
 ## [2.1.0] - 2026-12-09
 
 Sprint A (`v2.1`) Zero-Waste Tokens & Zero-Effort Agent/Git Lifecycle Hooks:

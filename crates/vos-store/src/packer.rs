@@ -133,6 +133,62 @@ impl Store {
             );
         }
 
+        // 2b. Friction warnings (negative belief memory to avoid recurring mistakes).
+        for fric in self.list_frictions(Some(project_name), false, 20)? {
+            let path = fric.path.as_deref().map(|fp| compact_path(fp, root));
+            let hay = format!(
+                "{} {} {} {}",
+                fric.symptom,
+                fric.avoid_pattern,
+                path.as_deref().unwrap_or(""),
+                fric.symbol.as_deref().unwrap_or("")
+            );
+            let relevance = term_overlap_score(&hay, &goal_terms);
+            let val = 68.0 + relevance * 34.0 + fric.confidence * 8.0;
+            let res_txt = fric
+                .resolution
+                .as_deref()
+                .map(|r| format!(" | Fix: {r}"))
+                .unwrap_or_default();
+            let body = format!(
+                "[{:?} c={:.2}]{} Avoid: {} (Symptom: {}){res_txt}",
+                fric.status,
+                fric.confidence,
+                path.as_deref().map(|fp| format!(" ({fp})")).unwrap_or_default(),
+                fric.avoid_pattern,
+                fric.symptom
+            );
+            push_candidate(
+                &mut candidates,
+                &mut seen_ids,
+                &format!("friction:{}", fric.id),
+                "friction",
+                path,
+                fric.symbol,
+                "Friction Warning",
+                &body,
+                val,
+            );
+        }
+
+        // 2c. Compact Personalized PageRank RepoMap when budget allows.
+        if budget >= 1000
+            && let Ok(rm) = self.build_repomap_with_roi(&cont.resume.project.name, Some(clean_goal), (budget / 5).clamp(180, 360), false)
+            && !rm.entries.is_empty()
+        {
+            push_candidate(
+                &mut candidates,
+                &mut seen_ids,
+                "repomap_outline",
+                "repomap",
+                None,
+                None,
+                "PageRank RepoMap",
+                &rm.rendered_markdown,
+                76.0,
+            );
+        }
+
         // 3. Verified / Stale hash-anchored facts.
         for fact in self.list_facts(Some(project_name), false, 30)? {
             let path = fact.path.as_deref().map(|p| compact_path(p, root));
@@ -487,7 +543,7 @@ fn term_overlap_score(haystack: &str, terms: &[String]) -> f64 {
 fn is_cache_stable_item(item: &PackedItem) -> bool {
     match item.kind.as_str() {
         "rule" | "symbol" | "search" => true,
-        "fact" => !item.content.starts_with("[Stale]"),
+        "fact" | "friction" | "repomap" => !item.content.starts_with("[Stale]"),
         _ => false,
     }
 }
@@ -495,10 +551,12 @@ fn is_cache_stable_item(item: &PackedItem) -> bool {
 fn stable_tier_rank(kind: &str) -> u8 {
     match kind {
         "rule" => 0,
-        "fact" => 1,
-        "symbol" => 2,
-        "search" => 3,
-        _ => 4,
+        "friction" => 1,
+        "fact" => 2,
+        "repomap" => 3,
+        "symbol" => 4,
+        "search" => 5,
+        _ => 6,
     }
 }
 

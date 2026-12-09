@@ -226,17 +226,23 @@ impl Store {
             )));
         }
 
+        let git_ctx = crate::git::inspect_git_context(proj.root_path.as_deref());
+        let worktree_path = git_ctx.as_ref().and_then(|g| g.worktree_path.clone());
+        let branch = git_ctx.map(|g| g.branch);
+
         let id = new_id("lease");
         let clean_note = note.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         self.conn.execute(
-            "INSERT INTO area_leases (id, project_id, area, agent_id, note, claimed_at, expires_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO area_leases (id, project_id, area, agent_id, note, claimed_at, expires_at, worktree_path, branch)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(project_id, area) DO UPDATE SET
                  agent_id = excluded.agent_id,
                  note = COALESCE(excluded.note, area_leases.note),
                  claimed_at = excluded.claimed_at,
-                 expires_at = excluded.expires_at",
-            params![id, proj.id, clean_area, clean_agent, clean_note, now, expires_at],
+                 expires_at = excluded.expires_at,
+                 worktree_path = COALESCE(excluded.worktree_path, area_leases.worktree_path),
+                 branch = COALESCE(excluded.branch, area_leases.branch)",
+            params![id, proj.id, clean_area, clean_agent, clean_note, now, expires_at, worktree_path, branch],
         )?;
 
         Ok(AreaLease {
@@ -247,6 +253,8 @@ impl Store {
             note: clean_note,
             claimed_at: now,
             expires_at,
+            worktree_path,
+            branch,
         })
     }
 
@@ -278,7 +286,7 @@ impl Store {
     pub fn list_leases(&self, project_name: Option<&str>) -> Result<Vec<AreaLease>, StoreError> {
         let now = now_unix();
         let mut stmt = self.conn.prepare(
-            "SELECT l.id, p.name, l.area, l.agent_id, l.note, l.claimed_at, l.expires_at
+            "SELECT l.id, p.name, l.area, l.agent_id, l.note, l.claimed_at, l.expires_at, l.worktree_path, l.branch
              FROM area_leases l
              JOIN projects p ON p.id = l.project_id
              WHERE l.expires_at > ?1 AND (?2 IS NULL OR p.name = ?2)
@@ -293,6 +301,8 @@ impl Store {
                 note: row.get(4)?,
                 claimed_at: row.get(5)?,
                 expires_at: row.get(6)?,
+                worktree_path: row.get(7)?,
+                branch: row.get(8)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
@@ -457,6 +467,22 @@ impl Store {
                             results.push(RecallHit { source: "git_commit".into(), project_name: Some(proj.project.name.clone()), ref_id: hash.into(), title: subj.into(), excerpt: subj.into(), timestamp: ts, is_stale: None });
                         }
                     }
+                }
+            }
+        }
+
+        if let Ok(frics) = self.search_frictions(trimmed, None, 8) {
+            for fr in frics {
+                if seen.insert(format!("friction:{}", fr.id)) {
+                    results.push(RecallHit {
+                        source: "friction".into(),
+                        project_name: fr.project_name,
+                        ref_id: fr.id,
+                        title: format!("avoid: {}", fr.avoid_pattern),
+                        excerpt: truncate_text(&fr.symptom, 180),
+                        timestamp: fr.updated_at,
+                        is_stale: Some(fr.status == FactStatus::Stale),
+                    });
                 }
             }
         }

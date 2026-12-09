@@ -11,7 +11,7 @@ use vos_core::compact::{
 use vos_core::util::now_unix;
 use vos_core::{GraphDirection, ObjectKind};
 use vos_indexer::{IndexOptions, IndexReport, InitOptions, index_path_with_options, init_project};
-use vos_store::{HandoffInput, SearchFilters, Store};
+use vos_store::{FrictionInput, HandoffInput, SearchFilters, Store};
 
 use crate::McpError;
 
@@ -575,6 +575,56 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "vos_repomap",
+            "description": "Build a token-budgeted Personalized PageRank RepoMap of symbol outlines weighted by dirty files and focus query.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "focus": { "type": "string" },
+                    "budget": { "type": "integer", "minimum": 128, "maximum": 32000 }
+                },
+                "required": ["project"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "vos_friction",
+            "description": "Manage hash-anchored negative/friction memory warnings (actions: add, list, search, confirm, dismiss).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["add", "list", "search", "confirm", "dismiss"] },
+                    "project": { "type": "string" },
+                    "id": { "type": "string" },
+                    "query": { "type": "string" },
+                    "symptom": { "type": "string" },
+                    "avoid": { "type": "string" },
+                    "resolution": { "type": "string" },
+                    "file": { "type": "string" },
+                    "symbol": { "type": "string" },
+                    "all": { "type": "boolean" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                },
+                "required": ["action"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "vos_sync",
+            "description": "Export or import Git-portable `.vos/memory.jsonl` project memory (facts, frictions, handoffs).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["export", "import"] },
+                    "project": { "type": "string" },
+                    "path": { "type": "string" }
+                },
+                "required": ["action", "project"],
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -881,7 +931,71 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
                 .collect();
             Ok(json!({ "tools": matches }))
         }
+        "vos_repomap" => {
+            let project = require_str(&args_obj, "project")?;
+            let focus = opt_str(&args_obj, "focus")?;
+            let budget = opt_usize(&args_obj, "budget")?.unwrap_or(2048).clamp(128, 32_000);
+            Ok(serde_json::to_value(store.build_repomap(project, focus, budget)?)?)
+        }
+        "vos_friction" => handle_friction(store, &args_obj),
+        "vos_sync" => {
+            let action = require_str(&args_obj, "action")?;
+            let project = require_str(&args_obj, "project")?;
+            let path = opt_str(&args_obj, "path")?.map(std::path::PathBuf::from);
+            match action {
+                "export" => Ok(serde_json::to_value(store.export_project_sync(project, path.as_deref())?)?),
+                "import" => Ok(serde_json::to_value(store.import_project_sync(project, path.as_deref())?)?),
+                other => Err(McpError::InvalidParams(format!(
+                    "invalid vos_sync action '{other}'; expected export or import"
+                ))),
+            }
+        }
         _ => Err(McpError::UnknownTool(name.to_string())),
+    }
+}
+
+fn handle_friction(store: &mut Store, args: &Value) -> Result<Value, McpError> {
+    let action = require_str(args, "action")?;
+    match action {
+        "add" => {
+            let project = require_str(args, "project")?;
+            let symptom = require_str(args, "symptom")?;
+            let avoid = require_str(args, "avoid")?;
+            let resolution = opt_str(args, "resolution")?;
+            let file = opt_str(args, "file")?;
+            let symbol = opt_str(args, "symbol")?;
+            Ok(serde_json::to_value(store.add_friction(FrictionInput {
+                project_name: project,
+                symptom,
+                avoid_pattern: avoid,
+                resolution,
+                path: file,
+                symbol,
+            })?)?)
+        }
+        "list" => {
+            let project = opt_str(args, "project")?;
+            let all = opt_bool(args, "all")?.unwrap_or(false);
+            let limit = opt_usize(args, "limit")?.unwrap_or(30).clamp(1, 100);
+            Ok(serde_json::to_value(store.list_frictions(project, all, limit)?)?)
+        }
+        "search" => {
+            let query = require_str(args, "query")?;
+            let project = opt_str(args, "project")?;
+            let limit = opt_usize(args, "limit")?.unwrap_or(20).clamp(1, 100);
+            Ok(serde_json::to_value(store.search_frictions(query, project, limit)?)?)
+        }
+        "confirm" => {
+            let id = require_str(args, "id")?;
+            Ok(serde_json::to_value(store.confirm_friction(id)?)?)
+        }
+        "dismiss" => {
+            let id = require_str(args, "id")?;
+            Ok(serde_json::to_value(store.dismiss_friction(id)?)?)
+        }
+        other => Err(McpError::InvalidParams(format!(
+            "invalid vos_friction action '{other}'; expected add, list, search, confirm, or dismiss"
+        ))),
     }
 }
 

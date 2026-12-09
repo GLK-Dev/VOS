@@ -22,7 +22,7 @@ fn is_compact_json() -> bool {
     COMPACT_JSON.load(Ordering::Relaxed)
 }
 use vos_indexer::{IndexOptions, InitOptions, WatchOptions, index_path_with_options, init_project, watch_path_with_options};
-use vos_store::{HandoffInput, SearchFilters, Store, load_benchmark_cases, render_constellation_ascii};
+use vos_store::{FrictionInput, HandoffInput, SearchFilters, Store, load_benchmark_cases, render_constellation_ascii};
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum CliMcpProfile {
@@ -191,6 +191,30 @@ enum Commands {
         /// Disable KV-cache-friendly ordering (place session/Git header at top instead of tail).
         #[arg(long)]
         no_prefix_stable: bool,
+    },
+    /// Build a Personalized PageRank RepoMap of symbol outlines strictly within `--budget` tokens.
+    Repomap {
+        /// Registered project name.
+        project: String,
+        /// Optional focus query or goal weighting PageRank teleportation.
+        #[arg(long)]
+        focus: Option<String>,
+        /// Maximum token budget for the rendered signature outline.
+        #[arg(long, default_value_t = 2048)]
+        budget: usize,
+        /// Output only compiled RepoMap Markdown.
+        #[arg(long)]
+        raw: bool,
+    },
+    /// Manage hash-anchored negative/friction warnings (`vos friction`).
+    Friction {
+        #[command(subcommand)]
+        action: FrictionCommands,
+    },
+    /// Export or import Git-portable `.vos/memory.jsonl` project memory (`vos sync`).
+    Sync {
+        #[command(subcommand)]
+        action: SyncCommands,
     },
     /// Show observed token savings vs full-corpus baseline and execution latency (`vos roi`).
     Roi {
@@ -726,6 +750,72 @@ enum FactCommands {
 }
 
 #[derive(Debug, Subcommand)]
+enum FrictionCommands {
+    /// Record or reinforce a friction warning against a recurring bug/anti-pattern.
+    Add {
+        /// Registered project name.
+        project: String,
+        /// Observed bug symptom or failure mode.
+        #[arg(long)]
+        symptom: String,
+        /// Action or pattern to avoid.
+        #[arg(long)]
+        avoid: String,
+        /// Recommended workaround or fix.
+        #[arg(long)]
+        resolution: Option<String>,
+        /// Optional file path to SHA-256 anchor this warning.
+        #[arg(long)]
+        file: Option<String>,
+        /// Optional symbol name inside `--file`.
+        #[arg(long)]
+        symbol: Option<String>,
+    },
+    /// List friction warnings ordered by confidence.
+    List {
+        /// Filter by project name.
+        #[arg(long)]
+        project: Option<String>,
+        /// Include dismissed/archived entries.
+        #[arg(long)]
+        all: bool,
+        /// Max entries to show.
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+    },
+    /// Confirm an active or stale friction warning and raise its confidence.
+    Confirm {
+        /// Friction ID (`fric_...`).
+        id: String,
+    },
+    /// Dismiss and archive a friction warning.
+    Dismiss {
+        /// Friction ID (`fric_...`).
+        id: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SyncCommands {
+    /// Export project facts, frictions, and handoffs to `.vos/memory.jsonl`.
+    Export {
+        /// Registered project name.
+        project: String,
+        /// Optional output JSONL path (defaults to `<root>/.vos/memory.jsonl`).
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Import `.vos/memory.jsonl` idempotently into the local VOS database.
+    Import {
+        /// Registered project name.
+        project: String,
+        /// Optional source JSONL path (defaults to `<root>/.vos/memory.jsonl`).
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum ProjectCommands {
     /// Create a new project bound to a root directory.
     Create {
@@ -917,6 +1007,53 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 println!("{}", pack.rendered_markdown);
             }
         }
+        Commands::Repomap {
+            project,
+            focus,
+            budget,
+            raw,
+        } => {
+            let map = store.build_repomap(&project, focus.as_deref(), budget)?;
+            if json {
+                return print_json(&map);
+            }
+            if raw {
+                print!("{}", map.rendered_markdown);
+            } else {
+                println!(
+                    "RepoMap `{}` | {}/{} tokens | {} file(s) across {} nodes",
+                    map.project_name,
+                    map.used_tokens,
+                    map.token_budget,
+                    map.entries.len(),
+                    map.total_nodes
+                );
+                print!("{}", map.rendered_markdown);
+            }
+        }
+        Commands::Friction { action } => handle_friction(&mut store, action, json)?,
+        Commands::Sync { action } => match action {
+            SyncCommands::Export { project, path } => {
+                let rep = store.export_project_sync(&project, path.as_deref())?;
+                if json {
+                    return print_json(&rep);
+                }
+                println!(
+                    "Exported {} fact(s), {} friction(s), {} handoff(s) -> {}",
+                    rep.facts_count, rep.frictions_count, rep.handoffs_count, rep.sync_path
+                );
+            }
+            SyncCommands::Import { project, path } => {
+                let rep = store.import_project_sync(&project, path.as_deref())?;
+                if json {
+                    return print_json(&rep);
+                }
+                println!(
+                    "Imported {} record(s) (skipped {}) from {}",
+                    rep.imported_count, rep.skipped_count, rep.sync_path
+                );
+            }
+        },
         Commands::Roi { project } => {
             let report = store.roi_report(project.as_deref())?;
             if json {
@@ -1082,6 +1219,15 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 println!("  Anchored facts:");
                 for f in &report.anchored_facts {
                     println!("    - [{:?}] {}", f.status, f.fact_text);
+                }
+            }
+            if !report.frictions.is_empty() {
+                println!("  Friction warnings (avoid):");
+                for fr in &report.frictions {
+                    println!(
+                        "    - [{:?} c={:.2}] {} (symptom: {})",
+                        fr.status, fr.confidence, fr.avoid_pattern, fr.symptom
+                    );
                 }
             }
             if !report.active_leases.is_empty() {
@@ -3854,6 +4000,70 @@ fn print_cognitive_summary(
             h.summary
         );
     }
+}
+
+fn handle_friction(store: &mut Store, action: FrictionCommands, json: bool) -> Result<()> {
+    match action {
+        FrictionCommands::Add {
+            project,
+            symptom,
+            avoid,
+            resolution,
+            file,
+            symbol,
+        } => {
+            let fr = store.add_friction(FrictionInput {
+                project_name: &project,
+                symptom: &symptom,
+                avoid_pattern: &avoid,
+                resolution: resolution.as_deref(),
+                path: file.as_deref(),
+                symbol: symbol.as_deref(),
+            })?;
+            if json {
+                return print_json(&fr);
+            }
+            println!(
+                "Friction [{}] ({:?}, c={:.2}, hits={}): avoid '{}' (symptom: {})",
+                fr.id, fr.status, fr.confidence, fr.hits_count, fr.avoid_pattern, fr.symptom
+            );
+        }
+        FrictionCommands::List {
+            project,
+            all,
+            limit,
+        } => {
+            let items = store.list_frictions(project.as_deref(), all, limit)?;
+            if json {
+                return print_json(&items);
+            }
+            if items.is_empty() {
+                println!("No friction warnings recorded.");
+            } else {
+                for fr in items {
+                    println!(
+                        "{} [{:?} c={:.2} x{}] avoid '{}' | symptom: {}",
+                        fr.id, fr.status, fr.confidence, fr.hits_count, fr.avoid_pattern, fr.symptom
+                    );
+                }
+            }
+        }
+        FrictionCommands::Confirm { id } => {
+            let fr = store.confirm_friction(&id)?;
+            if json {
+                return print_json(&fr);
+            }
+            println!("Confirmed friction [{}] ({:?}, c={:.2})", fr.id, fr.status, fr.confidence);
+        }
+        FrictionCommands::Dismiss { id } => {
+            let fr = store.dismiss_friction(&id)?;
+            if json {
+                return print_json(&fr);
+            }
+            println!("Dismissed friction [{}] ({:?})", fr.id, fr.status);
+        }
+    }
+    Ok(())
 }
 
 fn handle_fact(store: &mut Store, action: FactCommands, json: bool) -> Result<()> {

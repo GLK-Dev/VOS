@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use vos_core::compact::compact_path;
 use vos_core::{
     AffectedTest, AffectedTestsReport, AreaLease, CoChangePartner, GraphDirection, GuardReport,
-    GuardViolation, ObjectKind, PreflightReport, Project, ProjectFact, RelationType,
+    GuardViolation, ObjectKind, PreflightReport, Project, ProjectFact, ProjectFriction, RelationType,
 };
 
 use crate::{ActiveObjectRef, Store, StoreError};
@@ -254,6 +254,19 @@ impl Store {
         let (affected_tests, suggested_commands) =
             collect_affected_tests(&project, &active, &resolved_targets, &blast);
 
+        let frictions: Vec<ProjectFriction> = self
+            .list_frictions(Some(&project.name), false, 80)?
+            .into_iter()
+            .filter(|fr| match fr.path.as_deref() {
+                Some(fp) => {
+                    let norm = normalize_rel(&compact_path(fp, project.root_path.as_deref()));
+                    scope_paths.iter().any(|sp| paths_overlap(sp, &norm))
+                }
+                None => true,
+            })
+            .take(8)
+            .collect();
+
         Ok(PreflightReport {
             project_name: project.name,
             targets: target_paths,
@@ -261,6 +274,7 @@ impl Store {
             transitive_dependents,
             co_change_partners,
             anchored_facts,
+            frictions,
             active_leases,
             open_questions,
             affected_tests,
