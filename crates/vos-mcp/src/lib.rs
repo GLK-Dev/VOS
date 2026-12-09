@@ -480,5 +480,11 @@ mod tests {
             "params": { "name": "vos_sync", "arguments": { "action": "export", "project": "fullmcp" } }
         })).unwrap();
         assert_eq!(sy["result"]["isError"], false);
+
+        let ca = handle_request(&mut store, &json!({
+            "jsonrpc": "2.0", "id": 31, "method": "tools/call",
+            "params": { "name": "vos_callers", "arguments": { "project": "fullmcp", "symbol": "v" } }
+        })).unwrap();
+        assert_eq!(ca["result"]["isError"], false);
     }
 }

@@ -310,7 +310,7 @@ enum Commands {
     },
     /// Idempotently index a file or directory (or all registered projects with --all).
     Index {
-        /// File or directory path to index (required unless --all is specified).
+        /// File or directory path to index (required unless --all, --scip, or --semantic is specified).
         path: Option<PathBuf>,
         /// Optional project name to associate indexed objects with.
         #[arg(long)]
@@ -321,6 +321,26 @@ enum Commands {
         /// Include files ignored by .gitignore / .vosignore.
         #[arg(long)]
         no_ignore: bool,
+        /// Import compiler-accurate SCIP JSON definitions & call edges (`scip print --json`).
+        #[arg(long)]
+        scip: Option<PathBuf>,
+        /// Compute local 384-d `sqlite-vec` chunk embeddings (requires `--features semantic`).
+        #[arg(long)]
+        semantic: bool,
+    },
+    /// Query AST or SCIP symbol callers/implementors (or outgoing callees) for a symbol.
+    Callers {
+        /// Target symbol name (function, struct, trait, class).
+        symbol: String,
+        /// Registered project name.
+        #[arg(long)]
+        project: String,
+        /// Show outgoing calls/implementations made by `symbol` instead of incoming callers.
+        #[arg(long)]
+        callees: bool,
+        /// Maximum number of edges to display.
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
     },
     /// Full-text search across indexed objects and chunks (optionally filtered by --tag, --kind, or --since).
     Search {
@@ -347,6 +367,9 @@ enum Commands {
         /// Do not penalize internal search/benchmark configs (e.g. config/*.yaml, tests/*.yaml).
         #[arg(long)]
         include_internal: bool,
+        /// Fuse FTS5 BM25 with `sqlite-vec` KNN via Reciprocal Rank Fusion (requires `--features semantic`).
+        #[arg(long)]
+        semantic: bool,
     },
     /// Show detailed metadata and tags for an object.
     Show {
@@ -1221,6 +1244,15 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     println!("    - [{:?}] {}", f.status, f.fact_text);
                 }
             }
+            if !report.symbol_callers.is_empty() {
+                println!("  Symbol callers / implementors:");
+                for sc in report.symbol_callers.iter().take(12) {
+                    println!(
+                        "    - {}:{} `{}` --({})--> `{}`",
+                        sc.from_path, sc.line_no, sc.from_symbol, sc.edge_kind, sc.to_symbol
+                    );
+                }
+            }
             if !report.frictions.is_empty() {
                 println!("  Friction warnings (avoid):");
                 for fr in &report.frictions {
@@ -1505,13 +1537,48 @@ fn execute_cli(cli: Cli) -> Result<()> {
             project,
             all,
             no_ignore,
+            scip,
+            semantic,
         } => {
-            if all {
+            if let Some(scip_path) = scip {
+                let proj_name = project
+                    .as_deref()
+                    .ok_or_else(|| anyhow::anyhow!("--scip requires --project <NAME>"))?;
+                let rep = store.import_scip_json(proj_name, &scip_path)?;
+                if json {
+                    return print_json(&rep);
+                }
+                println!(
+                    "Imported SCIP `{}` into {}: {} doc(s), {} symbol(s), {} edge(s)",
+                    rep.scip_path, rep.project_name, rep.documents_scanned, rep.symbols_upserted, rep.edges_upserted
+                );
+            } else if all {
                 let batch = index_all_projects(&mut store, no_ignore)?;
+                if semantic {
+                    let sem = store.index_semantic_vectors(None)?;
+                    if json {
+                        return print_json(&serde_json::json!({ "index": batch, "semantic": sem }));
+                    }
+                    print_all_index_report(&batch);
+                    println!(
+                        "Semantic:  {} chunk(s) embedded via {} ({}d)",
+                        sem.chunks_embedded, sem.backend, sem.dims
+                    );
+                    return Ok(());
+                }
                 if json {
                     return print_json(&batch);
                 }
                 print_all_index_report(&batch);
+            } else if semantic && path.is_none() {
+                let sem = store.index_semantic_vectors(project.as_deref())?;
+                if json {
+                    return print_json(&sem);
+                }
+                println!(
+                    "Semantic: {} chunk(s) embedded via {} ({}d)",
+                    sem.chunks_embedded, sem.backend, sem.dims
+                );
             } else {
                 let target_path =
                     path.ok_or_else(|| anyhow::anyhow!("provide a path to index or pass --all"))?;
@@ -1521,6 +1588,21 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     project.as_deref(),
                     IndexOptions { no_ignore },
                 )?;
+                if semantic {
+                    let sem = store.index_semantic_vectors(project.as_deref())?;
+                    if json {
+                        return print_json(&serde_json::json!({
+                            "index": JsonIndexReport::from(&report),
+                            "semantic": sem,
+                        }));
+                    }
+                    println!("Scanned:   {}", report.scanned);
+                    println!(
+                        "Semantic:  {} chunk(s) embedded via {} ({}d)",
+                        sem.chunks_embedded, sem.backend, sem.dims
+                    );
+                    return Ok(());
+                }
                 if json {
                     return print_json(&JsonIndexReport::from(&report));
                 }
@@ -1541,6 +1623,31 @@ fn execute_cli(cli: Cli) -> Result<()> {
                 println!("Elapsed:   {:.2}s", report.elapsed.as_secs_f64());
             }
         }
+        Commands::Callers {
+            symbol,
+            project,
+            callees,
+            limit,
+        } => {
+            let edges = if callees {
+                store.symbol_callees(&project, &symbol, limit)?
+            } else {
+                store.symbol_callers(&project, &symbol, limit)?
+            };
+            if json {
+                return print_json(&edges);
+            }
+            if edges.is_empty() {
+                println!("No symbol edges found for `{symbol}` in `{project}`.");
+            } else {
+                for e in edges {
+                    println!(
+                        "{}:{} [{}] {} --({})--> {}",
+                        e.from_path, e.line_no, e.source, e.from_symbol, e.edge_kind, e.to_symbol
+                    );
+                }
+            }
+        }
         Commands::Search {
             query,
             project,
@@ -1550,6 +1657,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
             limit,
             explain,
             include_internal,
+            semantic,
         } => handle_search(
             &store,
             query,
@@ -1560,6 +1668,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
             limit,
             explain,
             include_internal,
+            semantic,
             json,
         )?,
         Commands::Show { target, project } => {
@@ -2939,21 +3048,27 @@ fn handle_search(
     limit: usize,
     explain: bool,
     include_internal: bool,
+    semantic: bool,
     json: bool,
 ) -> Result<()> {
     let mapped_kind = kind.map(Into::into);
     let since_ts = since.as_deref().map(parse_since_arg).transpose()?;
-    let hits = store.search_with_filters(
-        query.as_deref(),
-        SearchFilters {
-            project: project.as_deref(),
-            tag: tag.as_deref(),
-            kind: mapped_kind,
-            since: since_ts,
-            limit,
-            include_internal,
-        },
-    )?;
+    let filters = SearchFilters {
+        project: project.as_deref(),
+        tag: tag.as_deref(),
+        kind: mapped_kind,
+        since: since_ts,
+        limit,
+        include_internal,
+    };
+    let hits = if semantic {
+        let q = query
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("--semantic search requires a <QUERY> string"))?;
+        store.search_semantic_rrf(q, filters)?
+    } else {
+        store.search_with_filters(query.as_deref(), filters)?
+    };
     if json {
         if is_compact_json() {
             let compact_hits: Vec<CompactSearchHit> = hits

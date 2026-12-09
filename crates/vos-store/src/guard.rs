@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use vos_core::compact::compact_path;
 use vos_core::{
     AffectedTest, AffectedTestsReport, AreaLease, CoChangePartner, GraphDirection, GuardReport,
-    GuardViolation, ObjectKind, PreflightReport, Project, ProjectFact, ProjectFriction, RelationType,
+    GuardViolation, ObjectKind, PreflightReport, Project, ProjectFact, ProjectFriction, RelationType, SymbolEdgeRecord,
 };
 
 use crate::{ActiveObjectRef, Store, StoreError};
@@ -267,6 +267,28 @@ impl Store {
             .take(8)
             .collect();
 
+        let mut symbol_callers: Vec<SymbolEdgeRecord> = Vec::new();
+        let mut seen_callers = HashSet::new();
+        for tp in target_paths.iter().take(4) {
+            if let Ok(syms) = self.list_file_symbols(tp, Some(&project.name)) {
+                for sym in syms.into_iter().take(6) {
+                    if let Ok(callers) = self.symbol_callers(&project.name, &sym.name, 8) {
+                        for edge in callers {
+                            if seen_callers.insert((edge.from_path.clone(), edge.from_symbol.clone(), edge.to_symbol.clone())) {
+                                symbol_callers.push(edge);
+                                if symbol_callers.len() >= 16 {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if symbol_callers.len() >= 16 {
+                        break;
+                    }
+                }
+            }
+        }
+
         Ok(PreflightReport {
             project_name: project.name,
             targets: target_paths,
@@ -274,6 +296,7 @@ impl Store {
             transitive_dependents,
             co_change_partners,
             anchored_facts,
+            symbol_callers,
             frictions,
             active_leases,
             open_questions,

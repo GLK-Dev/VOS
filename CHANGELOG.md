@@ -2,6 +2,13 @@
 
 All notable changes to **VOS (Velocity Orientation System)** are documented in this file.
 
+## [2.5.0] - 2026-12-09
+
+Sprint C (`v2.5`) Tree-Sitter AST Engine, Call-Graph, SCIP Import & Opt-in Hybrid Semantic RRF:
+
+- **Tree-Sitter AST & cAST Syntax-Boundary Chunking (`crates/vos-indexer/src/ast.rs`):** Extracts exact AST symbols, function/method call edges (`calls`), trait implementations (`implements`), and syntax-aligned chunks across Rust, TypeScript/TSX/JS/JSX, Python, Go, and C (plus Go `import` package graph resolution).
+- **Symbol Call Graph & SCIP JSON Import (`vos callers` / `vos index --scip` / `vos_callers` / `vos_scip_import` / `0010_ast_calls_and_semantic.sql`):** Indexes symbol-level caller/callee/implements edges into `symbol_edges` and surfaces callers inside `vos preflight`.
+- **Opt-In Local Hybrid Search (`--features semantic`, `sqlite-vec` + RRF):** Compiles zero-bloat FTS5 by default; when built with `--features semantic`, unlocks `chunks_vec` (`sqlite-vec` 384-d) via `vos index --semantic` and Reciprocal Rank Fusion via `vos search --semantic`.
 ## [2.2.0] - 2026-12-09
 
 Sprint B (`v2.2`) Graph Intelligence, Negative/Friction Memory & Git-Portable Team Sync:

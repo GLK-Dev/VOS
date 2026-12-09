@@ -20,6 +20,6 @@ pub use models::{
     ProjectResume, ProjectSnapshot, ProjectStart, ProjectStatus, ProjectSummary, QueryIntent,
     RecallHit, RecoveryDifficulty, RecoveryPrediction, RelatedHit, RepoMapEntry, RepoMapReport, RelationType, RiskLevel, RoiCommandStats, RoiReport,
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchHit,
-    SearchSignal, SearchVisibility, SessionStats, SnapshotDiff, SymbolInput, SyncReport, SymbolKind,
+    SearchSignal, SearchVisibility, SessionStats, SnapshotDiff, ScipImportReport, SemanticIndexReport, SymbolEdgeInput, SymbolEdgeRecord, SymbolInput, SyncReport, SymbolKind,
     SymbolRecord, TagSummary, WorkSession,
 };

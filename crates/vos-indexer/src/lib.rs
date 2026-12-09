@@ -1,5 +1,6 @@
 //! Deterministic directory walker, text extractor, and single-transaction batch indexer for VOS.
 
+mod ast;
 mod lang_refs;
 mod relations;
 mod setup;
@@ -26,7 +27,7 @@ use vos_store::{ActiveObjectRef, Store, StoreError, UpsertObjectInput, UpsertOut
 
 use relations::{RawRef, ScannedObjectRefs, extract_refs, resolve_relations};
 use symbols::extract_symbols;
-use vos_core::SymbolInput;
+use vos_core::{SymbolEdgeInput, SymbolInput};
 
 const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
 const CHUNK_CHAR_LIMIT: usize = 1000;
@@ -143,6 +144,7 @@ pub fn index_path_with_options(
     let mut inputs = Vec::new();
     let mut raw_refs_by_path: Vec<(String, Vec<RawRef>)> = Vec::new();
     let mut symbols_by_path: HashMap<String, Vec<SymbolInput>> = HashMap::new();
+    let mut symbol_edges_by_path: HashMap<String, Vec<SymbolEdgeInput>> = HashMap::new();
 
     for entry_result in walk_project_files(&canonical_root, options.no_ignore) {
         let entry = match entry_result {
@@ -205,23 +207,33 @@ pub fn index_path_with_options(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| canonical_file.clone());
 
-        let (summary, chunks, extracted_refs, extracted_syms) =
+        let (summary, chunks, extracted_refs, extracted_syms, extracted_edges) =
             if !is_noise && kind.is_text_indexable() && size_bytes <= MAX_TEXT_BYTES {
                 match read_utf8_text(path) {
                     Some(text) => {
                         let sum = extract_summary(&text);
-                        let ch = chunk_text(&text, CHUNK_CHAR_LIMIT);
                         let refs = extract_refs(path, kind, &text);
-                        let syms = extract_symbols(path, kind, &text);
-                        (sum, ch, refs, syms)
+                        if let Some(parsed) = ast::extract_ast(path, &text, CHUNK_CHAR_LIMIT) {
+                            let syms = if parsed.symbols.is_empty() {
+                                extract_symbols(path, kind, &text)
+                            } else {
+                                parsed.symbols
+                            };
+                            (sum, parsed.chunks, refs, syms, parsed.edges)
+                        } else {
+                            let ch = chunk_text(&text, CHUNK_CHAR_LIMIT);
+                            let syms = extract_symbols(path, kind, &text);
+                            (sum, ch, refs, syms, Vec::new())
+                        }
                     }
-                    None => (None, Vec::new(), Vec::new(), Vec::new()),
+                    None => (None, Vec::new(), Vec::new(), Vec::new(), Vec::new()),
                 }
             } else {
-                (None, Vec::new(), Vec::new(), Vec::new())
+                (None, Vec::new(), Vec::new(), Vec::new(), Vec::new())
             };
         raw_refs_by_path.push((canonical_file.clone(), extracted_refs));
         symbols_by_path.insert(canonical_file.clone(), extracted_syms);
+        symbol_edges_by_path.insert(canonical_file.clone(), extracted_edges);
 
         let project_id = match explicit_project_id {
             Some(ref pid) => Some(pid.clone()),
@@ -280,6 +292,9 @@ pub fn index_path_with_options(
         let force_sym = !matches!(outcome, UpsertOutcome::Unchanged(_));
         if let Some(syms) = symbols_by_path.get(&path) {
             batch.sync_symbols(&object_id, syms, force_sym)?;
+        }
+        if let Some(edges) = symbol_edges_by_path.get(&path) {
+            batch.sync_symbol_edges(project_id.as_deref(), &object_id, "ast", edges, force_sym)?;
         }
         match outcome {
             UpsertOutcome::Added(_) => report.added += 1,

@@ -2,6 +2,7 @@
 
 mod archaeology;
 mod calibration;
+mod calls;
 mod batch;
 mod benchmark;
 mod cognitive;
@@ -21,6 +22,7 @@ mod recovery;
 mod repomap;
 mod roi;
 mod search;
+mod semantic;
 mod symbols;
 mod sync;
 mod workflow;
@@ -83,6 +85,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0009_friction_and_sync",
         include_str!("../../../migrations/0009_friction_and_sync.sql"),
     ),
+    (
+        "0010_ast_calls_and_semantic",
+        include_str!("../../../migrations/0010_ast_calls_and_semantic.sql"),
+    ),
 ];
 
 /// Errors returned by the SQLite store layer.
@@ -121,6 +127,7 @@ impl Store {
             std::fs::create_dir_all(parent)?;
         }
 
+        semantic::register_sqlite_vec_globally();
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -129,6 +136,7 @@ impl Store {
 
     /// Opens an isolated in-memory database, primarily for tests.
     pub fn open_in_memory() -> Result<Self, StoreError> {
+        semantic::register_sqlite_vec_globally();
         let conn = Connection::open_in_memory()?;
         Self::init_connection(conn)
     }
@@ -136,6 +144,7 @@ impl Store {
     fn init_connection(conn: Connection) -> Result<Self, StoreError> {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "busy_timeout", 5000)?;
+        semantic::init_semantic_extension(&conn)?;
 
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS schema_migrations (

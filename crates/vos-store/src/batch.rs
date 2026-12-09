@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use rusqlite::{OptionalExtension, Transaction, params};
 use tracing::debug;
 use vos_core::util::{is_path_within, new_id};
-use vos_core::{EventType, ObjectKind, RelationType, SymbolInput};
+use vos_core::{EventType, ObjectKind, RelationType, SymbolEdgeInput, SymbolInput};
 
 use crate::StoreError;
 
@@ -374,6 +374,73 @@ impl<'conn> IndexBatch<'conn> {
         Ok(symbols.len())
     }
 
+    /// Synchronizes AST or SCIP symbol-level call/implements edges for an object.
+    pub fn sync_symbol_edges(
+        &mut self,
+        project_id: Option<&str>,
+        from_object_id: &str,
+        source: &str,
+        edges: &[SymbolEdgeInput],
+        force_replace: bool,
+    ) -> Result<usize, StoreError> {
+        let Some(pid) = project_id else {
+            return Ok(0);
+        };
+        if !force_replace {
+            let existing: i64 = {
+                let mut cnt = self.tx.prepare_cached(
+                    "SELECT COUNT(*) FROM symbol_edges WHERE from_object_id = ?1 AND source = ?2",
+                )?;
+                cnt.query_row(params![from_object_id, source], |row| row.get(0))?
+            };
+            if existing > 0 || edges.is_empty() {
+                return Ok(0);
+            }
+        }
+
+        {
+            let mut del = self.tx.prepare_cached(
+                "DELETE FROM symbol_edges WHERE from_object_id = ?1 AND source = ?2",
+            )?;
+            del.execute(params![from_object_id, source])?;
+        }
+
+        if edges.is_empty() {
+            return Ok(0);
+        }
+
+        let mut find_target = self.tx.prepare_cached(
+            "SELECT s.object_id
+             FROM symbols s
+             JOIN objects o ON o.id = s.object_id
+             WHERE o.project_id = ?1 AND o.is_deleted = 0 AND s.name = ?2
+             LIMIT 1",
+        )?;
+        let mut ins = self.tx.prepare_cached(
+            "INSERT INTO symbol_edges (id, project_id, from_object_id, from_symbol, to_symbol, to_object_id, edge_kind, source, line_no)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )?;
+
+        let mut inserted = 0usize;
+        for edge in edges {
+            let target_obj: Option<String> = find_target
+                .query_row(params![pid, edge.to_symbol], |row| row.get(0))
+                .optional()?;
+            ins.execute(params![
+                new_id("sedge"),
+                pid,
+                from_object_id,
+                edge.from_symbol,
+                edge.to_symbol,
+                target_obj,
+                edge.edge_kind,
+                source,
+                edge.line_no as i64,
+            ])?;
+            inserted += 1;
+        }
+        Ok(inserted)
+    }
     /// Commits all indexed object updates, chunk replacements, and events atomically.
     pub fn commit(self) -> Result<(), StoreError> {
         self.tx.commit()?;

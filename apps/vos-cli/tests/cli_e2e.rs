@@ -1825,3 +1825,71 @@ fn cli_v22_repomap_friction_and_sync_work_end_to_end() {
     let list_arr: Vec<serde_json::Value> = serde_json::from_str(&list_json).unwrap();
     assert_eq!(list_arr.len(), 1);
 }
+
+
+#[test]
+fn cli_v25_ast_callers_scip_import_and_go_support_work_end_to_end() {
+    let dir = TempDir::new().unwrap();
+    let db = dir.path().join("vos.db");
+    let proj = dir.path().join("astapp");
+    fs::create_dir_all(proj.join("src")).unwrap();
+    fs::create_dir_all(proj.join("pkg/auth")).unwrap();
+
+    fs::write(
+        proj.join("src/engine.rs"),
+        "pub fn compute_hash(v: &str) -> usize { v.len() }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("src/main.rs"),
+        "mod engine;\nfn run_cli() -> usize { engine::compute_hash(\"ok\") }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("pkg/auth/verify.go"),
+        "package auth\nfunc CheckToken() bool { return true }\n",
+    )
+    .unwrap();
+    fs::write(
+        proj.join("pkg/main.go"),
+        "package main\nimport \"example.com/astapp/pkg/auth\"\nfunc main() { auth.CheckToken() }\n",
+    )
+    .unwrap();
+
+    assert_vos_ok(&db, &["project", "create", "astapp", proj.to_str().unwrap()]);
+    assert_vos_ok(&db, &["index", proj.to_str().unwrap(), "--project", "astapp"]);
+
+    let rs_callers = assert_vos_ok(&db, &["callers", "compute_hash", "--project", "astapp", "--json"]);
+    let rs_arr: Vec<serde_json::Value> = serde_json::from_str(&rs_callers).unwrap();
+    assert_eq!(rs_arr.len(), 1);
+    assert_eq!(rs_arr[0]["from_symbol"], "run_cli");
+
+    let go_callers = assert_vos_ok(&db, &["callers", "CheckToken", "--project", "astapp", "--json"]);
+    let go_arr: Vec<serde_json::Value> = serde_json::from_str(&go_callers).unwrap();
+    assert_eq!(go_arr.len(), 1);
+    assert_eq!(go_arr[0]["from_symbol"], "main");
+
+    // Preflight surfaces AST symbol callers automatically.
+    let pre = assert_vos_ok(&db, &["preflight", "astapp", "src/engine.rs", "--json"]);
+    let pre_val: serde_json::Value = serde_json::from_str(&pre).unwrap();
+    assert_eq!(pre_val["symbol_callers"].as_array().unwrap().len(), 1);
+
+    // SCIP JSON import works end-to-end.
+    let scip_path = dir.path().join("astapp.scip.json");
+    fs::write(
+        &scip_path,
+        r#"{
+          "documents": [{
+            "relative_path": "src/main.rs",
+            "occurrences": [{ "symbol": "rust-analyzer cargo astapp 0.1.0 compute_hash().", "range": [1, 30, 1, 42], "symbol_roles": 0 }]
+          }]
+        }"#,
+    )
+    .unwrap();
+    let scip_out = assert_vos_ok(
+        &db,
+        &["index", "--project", "astapp", "--scip", scip_path.to_str().unwrap(), "--json"],
+    );
+    let scip_val: serde_json::Value = serde_json::from_str(&scip_out).unwrap();
+    assert_eq!(scip_val["edges_upserted"], 1);
+}

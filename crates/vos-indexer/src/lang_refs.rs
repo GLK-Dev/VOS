@@ -11,6 +11,7 @@ pub(crate) enum CodeImportKind {
     CInclude,
     JsRelative,
     PyModule { level: usize },
+    GoPackage,
 }
 
 /// Dispatches language-specific import/include extraction by file extension.
@@ -22,6 +23,7 @@ pub(crate) fn extract_language_imports(path: &Path, text: &str, out: &mut Vec<Ra
         "c" | "cc" | "cpp" | "cxx" | "h" | "hh" | "hpp" | "hxx" => extract_c_includes(text, out),
         "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" => extract_js_imports(text, out),
         "py" => extract_python_imports(text, out),
+        "go" => extract_go_imports(text, out),
         _ => {}
     }
 }
@@ -68,6 +70,7 @@ pub(crate) fn resolve_code_import(
                 )
             })
         }
+        CodeImportKind::GoPackage => resolve_go_import(project_root, spec, lookup),
     }
 }
 
@@ -245,4 +248,79 @@ fn lookup_python_under(base: &Path, rel: &str, lookup: &ProjectLookup) -> Option
     }
     let init_file = base.join(rel).join("__init__.py");
     lookup.lookup_path(&init_file).map(str::to_string)
+}
+
+fn extract_go_imports(text: &str, out: &mut Vec<RawRef>) {
+    let mut in_block = false;
+    for raw_line in text.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        if in_block {
+            if trimmed.starts_with(')') {
+                in_block = false;
+                continue;
+            }
+            if let Some(pkg) = extract_quoted_go_path(trimmed) {
+                out.push(RawRef::CodeImport {
+                    kind: CodeImportKind::GoPackage,
+                    spec: pkg.to_string(),
+                });
+            }
+            continue;
+        }
+        if trimmed.starts_with("import (") || trimmed == "import(" {
+            in_block = true;
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("import ")
+            && let Some(pkg) = extract_quoted_go_path(rest)
+        {
+            out.push(RawRef::CodeImport {
+                kind: CodeImportKind::GoPackage,
+                spec: pkg.to_string(),
+            });
+        }
+    }
+}
+
+fn extract_quoted_go_path(line: &str) -> Option<&str> {
+    let start = line.find('"')? + 1;
+    let end = line[start..].find('"')?;
+    let spec = line[start..start + end].trim();
+    if spec.is_empty() { None } else { Some(spec) }
+}
+
+fn resolve_go_import(
+    project_root: Option<&Path>,
+    spec: &str,
+    lookup: &ProjectLookup,
+) -> Option<(String, RelationType, Option<String>)> {
+    let root = project_root?;
+    let pkg = spec.trim_matches('/');
+    let parts: Vec<&str> = pkg.split('/').collect();
+    for take_n in [parts.len(), 3, 2, 1] {
+        if take_n == 0 || take_n > parts.len() {
+            continue;
+        }
+        let sub = parts[parts.len() - take_n..].join("/");
+        let dir = root.join(&sub);
+        if dir.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&dir)
+        {
+            let mut go_files: Vec<std::path::PathBuf> = entries
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|e| e == "go") && !p.to_string_lossy().ends_with("_test.go"))
+                .collect();
+            go_files.sort();
+            for candidate in go_files {
+                if let Some(id) = lookup.lookup_path(&candidate) {
+                    return Some((id.to_string(), RelationType::CodeImport, Some(format!("import \"{spec}\""))));
+                }
+            }
+        }
+    }
+    None
 }

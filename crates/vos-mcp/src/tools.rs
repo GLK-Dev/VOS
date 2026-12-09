@@ -625,6 +625,34 @@ pub(crate) fn tool_definitions() -> Vec<Value> {
                 "additionalProperties": false
             }
         }),
+        json!({
+            "name": "vos_callers",
+            "description": "Query AST or SCIP symbol-level callers/implementors (or outgoing callees) for a symbol.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "symbol": { "type": "string" },
+                    "callees": { "type": "boolean" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+                },
+                "required": ["project", "symbol"],
+                "additionalProperties": false
+            }
+        }),
+        json!({
+            "name": "vos_scip_import",
+            "description": "Import compiler-accurate SCIP JSON definitions and reference edges (`scip print --json`).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "project": { "type": "string" },
+                    "path": { "type": "string" }
+                },
+                "required": ["project", "path"],
+                "additionalProperties": false
+            }
+        }),
     ]
 }
 
@@ -950,6 +978,25 @@ pub(crate) fn execute_tool(store: &mut Store, name: &str, args: &Value) -> Resul
                 ))),
             }
         }
+        "vos_callers" => {
+            let project = require_str(&args_obj, "project")?;
+            let symbol = require_str(&args_obj, "symbol")?;
+            let callees = opt_bool(&args_obj, "callees")?.unwrap_or(false);
+            let limit = opt_usize(&args_obj, "limit")?.unwrap_or(25).clamp(1, 100);
+            let edges = if callees {
+                store.symbol_callees(project, symbol, limit)?
+            } else {
+                store.symbol_callers(project, symbol, limit)?
+            };
+            Ok(serde_json::to_value(edges)?)
+        }
+        "vos_scip_import" => {
+            let project = require_str(&args_obj, "project")?;
+            let path = require_str(&args_obj, "path")?;
+            Ok(serde_json::to_value(
+                store.import_scip_json(project, Path::new(path))?,
+            )?)
+        }
         _ => Err(McpError::UnknownTool(name.to_string())),
     }
 }
@@ -1044,6 +1091,7 @@ fn handle_search(store: &Store, args: &Value) -> Result<Value, McpError> {
     let limit = opt_usize(args, "limit")?.unwrap_or(10).clamp(1, 50);
     let explain = opt_bool(args, "explain")?.unwrap_or(false);
     let include_internal = opt_bool(args, "include_internal")?.unwrap_or(false);
+    let semantic = opt_bool(args, "semantic")?.unwrap_or(false);
 
     if query.is_none() && tag.is_none() && kind.is_none() && since.is_none() {
         return Err(McpError::InvalidParams(
@@ -1058,17 +1106,22 @@ fn handle_search(store: &Store, args: &Value) -> Result<Value, McpError> {
         None => None,
     };
 
-    let hits = store.search_with_filters(
-        query,
-        SearchFilters {
-            project,
-            tag,
-            kind,
-            since,
-            limit,
-            include_internal,
-        },
-    )?;
+    let filters = SearchFilters {
+        project,
+        tag,
+        kind,
+        since,
+        limit,
+        include_internal,
+    };
+    let hits = if semantic {
+        let q = query.ok_or_else(|| {
+            McpError::InvalidParams("semantic search requires a 'query' string".into())
+        })?;
+        store.search_semantic_rrf(q, filters)?
+    } else {
+        store.search_with_filters(query, filters)?
+    };
 
     let compact_hits: Vec<CompactSearchHit> = hits
         .iter()

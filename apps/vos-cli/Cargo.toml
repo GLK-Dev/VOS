@@ -8,6 +8,10 @@ license-file.workspace = true
 name = "vos"
 path = "src/main.rs"
 
+[features]
+default = []
+semantic = ["vos-store/semantic"]
+
 [dependencies]
 anyhow.workspace = true
 chrono.workspace = true

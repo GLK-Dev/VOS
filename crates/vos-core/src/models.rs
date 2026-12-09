@@ -1327,6 +1327,8 @@ pub struct PreflightReport {
     pub co_change_partners: Vec<CoChangePartner>,
     pub anchored_facts: Vec<ProjectFact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_callers: Vec<SymbolEdgeRecord>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub frictions: Vec<ProjectFriction>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub active_leases: Vec<AreaLease>,
@@ -1512,4 +1514,46 @@ pub struct SyncReport {
     pub handoffs_count: usize,
     pub imported_count: usize,
     pub skipped_count: usize,
+}
+
+/// AST or SCIP symbol-level call/implementation edge extracted by `vos-indexer` or `--scip`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SymbolEdgeInput {
+    pub from_symbol: String,
+    pub to_symbol: String,
+    pub edge_kind: String,
+    pub line_no: usize,
+}
+
+/// Persisted symbol-level call/implementation edge returned by call-graph and preflight queries.
+#[derive(Debug, Clone, Serialize)]
+pub struct SymbolEdgeRecord {
+    pub from_path: String,
+    pub from_symbol: String,
+    pub to_symbol: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_path: Option<String>,
+    pub edge_kind: String,
+    pub source: String,
+    pub line_no: usize,
+}
+
+/// Summary of importing compiler-accurate SCIP JSON definitions and references (`vos index --scip`).
+#[derive(Debug, Clone, Serialize)]
+pub struct ScipImportReport {
+    pub project_name: String,
+    pub scip_path: String,
+    pub documents_scanned: usize,
+    pub symbols_upserted: usize,
+    pub edges_upserted: usize,
+}
+
+/// Summary of indexing semantic chunk vectors into SQLite `vec0` (`vos index --semantic`).
+#[derive(Debug, Clone, Serialize)]
+pub struct SemanticIndexReport {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_filter: Option<String>,
+    pub chunks_embedded: usize,
+    pub backend: String,
+    pub dims: usize,
 }
