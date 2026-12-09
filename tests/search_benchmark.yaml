@@ -1,0 +1,222 @@
+# 50-query categorized search benchmark for reproducible fixture corpus
+
+# --- Documentation (10) ---
+- query: roadmap
+  category: Documentation
+  expected_top1: [docs/ROADMAP.md]
+  expected_top3: [docs/ROADMAP.md]
+
+- query: release
+  category: Documentation
+  expected_top1: [RELEASE.md]
+  expected_top3: [RELEASE.md]
+
+- query: installation
+  category: Documentation
+  expected_top1: [INSTALLATION_GUIDE.md]
+  expected_top3: [INSTALLATION_GUIDE.md]
+
+- query: audit
+  category: Documentation
+  expected_top1: [AUDIT_REPORT.md]
+  expected_top3: [AUDIT_REPORT.md]
+
+- query: changelog
+  category: Documentation
+  expected_top1: [CHANGELOG.md]
+  expected_top3: [CHANGELOG.md]
+
+- query: architecture
+  category: Documentation
+  expected_top3: [Info/architecture-rfc.md]
+
+- query: manifesto
+  category: Documentation
+  expected_top1: [DESIGN_MANIFESTO.md]
+  expected_top3: [DESIGN_MANIFESTO.md]
+
+- query: migration
+  category: Documentation
+  expected_top1: [docs/migration.md]
+  expected_top3: [docs/migration.md]
+
+- query: specification
+  category: Documentation
+  expected_top3: [SPEC.md]
+
+- query: benchmark
+  category: Documentation
+  expected_top1: [docs/benchmark.md]
+  expected_top3: [docs/benchmark.md]
+
+# --- Source Code (10) ---
+- query: scheduler
+  category: Source Code
+  expected_top3: [kernel/scx/scheduler.rs, kernel/scx/scheduler_fairness.rs]
+
+- query: tokenizer
+  category: Source Code
+  expected_top1: [src/tokenizer/mod.rs]
+  expected_top3: [src/tokenizer/mod.rs]
+
+- query: transformer
+  category: Source Code
+  expected_top1: [src/transformer/mod.rs]
+  expected_top3: [src/transformer/mod.rs]
+
+- query: renderer
+  category: Source Code
+  expected_top3: [crates/renderer/lib.rs]
+
+- query: wayland
+  category: Source Code
+  expected_top3: [compositor/wayland.rs, compositor/wayland_looper.rs]
+
+- query: window
+  category: Source Code
+  expected_top1: [kernel/scx/window.rs]
+  expected_top3: [kernel/scx/window.rs]
+
+- query: session
+  category: Source Code
+  expected_top1: [kernel/scx/session.rs]
+  expected_top3: [kernel/scx/session.rs]
+
+- query: memory
+  category: Source Code
+  expected_top3: [kernel/scx/shm.rs, DESIGN_MANIFESTO.md]
+
+- query: compositor
+  category: Source Code
+  expected_top1: [compositor/compositor.rs]
+  expected_top3: [compositor/compositor.rs]
+
+- query: qemu
+  category: Source Code
+  expected_top1: [scripts/run-qemu.ps1]
+  expected_top3: [scripts/run-qemu.ps1]
+
+# --- Architecture (10) ---
+- query: operating system
+  category: Architecture
+  expected_top5: [docs/operating_system.md, SPEC.md]
+
+- query: project memory
+  category: Architecture
+  expected_top5: [docs/project_memory.md, SPEC.md]
+
+- query: context recovery
+  category: Architecture
+  expected_top5: [docs/project_memory.md, SPEC.md]
+
+- query: vector operating system
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: object model
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: event log
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: relation graph
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: project context
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: indexing pipeline
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+- query: activity timeline
+  category: Architecture
+  expected_top5: [SPEC.md]
+
+# --- Build & Tooling (5) ---
+- query: cargo
+  category: Build & Tooling
+  expected_top5: [Cargo.toml, .cargo/config.toml]
+
+- query: clippy
+  category: Build & Tooling
+  expected_top5: [Cargo.toml, .cargo/config.toml]
+
+- query: build script
+  category: Build & Tooling
+  expected_top5: [scripts/build_iso.ps1]
+
+- query: release build
+  category: Build & Tooling
+  expected_top5: [Cargo.toml, .cargo/config.toml, RELEASE.md]
+
+- query: benchmark search
+  category: Build & Tooling
+  expected_top5: [docs/benchmark.md]
+
+# --- Configuration (5) ---
+- query: gitignore
+  category: Configuration
+  expected_top5: [.gitignore]
+
+- query: vosignore
+  category: Configuration
+  expected_top5: [.vosignore]
+
+- query: sqlite
+  category: Configuration
+  expected_top5: [migrations/0001_init.sql, docs/migration.md]
+
+- query: database
+  category: Configuration
+  expected_top5: [migrations/0001_init.sql, docs/migration.md]
+
+- query: settings
+  category: Configuration
+  expected_top5: [settings.toml, .cargo/config.toml]
+
+# --- Project Memory (5) ---
+- query: last activity
+  category: Project Memory
+  expected_top5: [docs/project_memory.md]
+
+- query: recent changes
+  category: Project Memory
+  expected_top5: [docs/project_memory.md]
+
+- query: project resume
+  category: Project Memory
+  expected_top5: [docs/project_memory.md]
+
+- query: active area
+  category: Project Memory
+  expected_top5: [docs/project_memory.md]
+
+- query: starting point
+  category: Project Memory
+  expected_top5: [docs/project_memory.md]
+
+# --- Cross Project (5) ---
+- query: scheduler
+  category: Cross-Project
+  expected_projects: [project_a]
+
+- query: transformer
+  category: Cross-Project
+  expected_projects: [project_b]
+
+- query: renderer
+  category: Cross-Project
+  expected_projects: [project_c]
+
+- query: benchmark
+  category: Cross-Project
+  expected_projects: [project_a]
+
+- query: roadmap
+  category: Cross-Project
+  expected_projects: [project_a]

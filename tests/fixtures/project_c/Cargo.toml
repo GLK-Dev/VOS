@@ -1,0 +1,3 @@
+[package]
+name = 'project_c'
+# Run clippy and cargo release build

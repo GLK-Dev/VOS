@@ -1,0 +1,19 @@
+# Known historical search regressions that must never reappear.
+
+- query: roadmap
+  category: Regression
+  expected_top1:
+    - docs/ROADMAP.md
+    - docs/roadmap.md
+
+- query: scheduler
+  category: Regression
+  expected_top3:
+    - kernel/scx/scheduler.rs
+    - kernel/scx/scheduler_fairness.rs
+    - kernel/scx-tessera/tests/scheduler_fairness.rs
+
+- query: transformer
+  category: Regression
+  expected_top3:
+    - src/transformer/mod.rs

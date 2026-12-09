@@ -1,0 +1,217 @@
+# 50-query categorized live search benchmark across vos, tessera-os, rustallm, cyberframe
+#
+# `projects` scopes the corpus: unscoped queries only rank hits from these projects, so
+# registering unrelated repositories in the live database does not shift the metrics.
+projects: [vos, tessera-os, rustallm, cyberframe]
+
+cases:
+
+# --- Documentation (10) ---
+- query: roadmap
+  category: Documentation
+  expected_top1: [docs/roadmap.md, docs/ROADMAP.md]
+  expected_top3: [docs/roadmap.md, docs/ROADMAP.md]
+
+- query: release
+  category: Documentation
+  expected_top3: [RELEASE.md, release_notes.md]
+
+- query: installation
+  category: Documentation
+  expected_top3: [docs/INSTALLATION_Guide.md]
+
+- query: audit
+  category: Documentation
+  expected_top3: [docs/ARCHITECTURE_AUDIT.md, docs/AUDIT_REPORT_2026-11-06.md, docs/AUDIT_REPORT_2026-10.md]
+
+- query: changelog
+  category: Documentation
+  expected_top3: [CHANGELOG.md]
+
+- query: architecture
+  category: Documentation
+  expected_top3: [Info/architecture-rfc.md, docs/TESSERA_SYSTEM_ARCHITECTURE_SPEC.md, docs/ARCHITECTURE_AUDIT.md]
+
+- query: manifesto
+  category: Documentation
+  expected_top1: [DESIGN_MANIFESTO.md]
+  expected_top3: [DESIGN_MANIFESTO.md]
+
+- query: migration
+  category: Documentation
+  expected_top5: [migrations/0001_init.sql, migrations/0002_noise.sql, SPEC.md]
+
+- query: specification
+  category: Documentation
+  expected_top3: [SPEC.md, docs/TESSERA_SYSTEM_ARCHITECTURE_SPEC.md]
+
+- query: benchmark
+  category: Documentation
+  expected_top3: [crates/vos-store/src/benchmark.rs, tests/search_benchmark.yaml, SPEC.md]
+
+# --- Source Code (10) ---
+- query: scheduler
+  category: Source Code
+  expected_top3: [kernel/scx-tessera/tests/scheduler_fairness.rs, kernel/scx-tessera/src/bin/tessera_schedctl.rs]
+
+- query: tokenizer
+  category: Source Code
+  expected_top3: [src/tokenizer/mod.rs, tokenizer.rs]
+
+- query: transformer
+  category: Source Code
+  expected_top3: [src/transformer/mod.rs]
+
+- query: renderer
+  category: Source Code
+  expected_top3: [crates/cyber_renderer_soft/src/lib.rs, render_png.rs, demo.rs]
+
+- query: wayland
+  category: Source Code
+  expected_top3: [system/tessera-compositor/src/wayland.rs, sdk/libtessera/src/wayland_looper.rs]
+
+- query: window
+  category: Source Code
+  expected_top3: [Window.h, window.rs]
+
+- query: session
+  category: Source Code
+  expected_top3: [session.rs, system/tessera-session/src/main.rs]
+
+- query: memory
+  category: Source Code
+  expected_top3: [shm.rs, secret_mem.rs, DESIGN_MANIFESTO.md]
+
+- query: compositor
+  category: Source Code
+  expected_top1: [compositor.rs]
+  expected_top3: [compositor.rs]
+
+- query: qemu
+  category: Source Code
+  expected_top3: [docs/QEMU_TESTING_GUIDE.md, scripts/run-qemu.ps1]
+
+# --- Architecture (10) ---
+- query: operating system
+  category: Architecture
+  expected_top5: [SPEC.md, README.md]
+
+- query: project memory
+  category: Architecture
+  expected_top5: [SPEC.md, README.md, AGENTS.md]
+
+- query: context recovery
+  category: Architecture
+  expected_top5: [SPEC.md, AGENTS.md, crates/vos-store/src/recovery.rs]
+
+- query: vector operating system
+  category: Architecture
+  expected_top5: [SPEC.md, CONTRIBUTING.md]
+
+- query: object model
+  category: Architecture
+  expected_top5: [SPEC.md, crates/vos-core/src/models.rs]
+
+- query: event log
+  category: Architecture
+  expected_top5: [SPEC.md, migrations/0001_init.sql]
+
+- query: relation graph
+  category: Architecture
+  expected_top5: [SPEC.md, Documents/Idea/Planing1.md]
+
+- query: project context
+  category: Architecture
+  expected_top5: [SPEC.md, crates/vos-store/src/queries.rs, crates/vos-store/src/recovery.rs]
+
+- query: indexing pipeline
+  category: Architecture
+  expected_top5: [crates/vos-indexer/src/lib.rs, SPEC.md]
+
+- query: activity timeline
+  category: Architecture
+  expected_top5: [SPEC.md, crates/vos-store/src/recovery.rs, apps/vos-cli/src/main.rs]
+
+# --- Build & Tooling (5) ---
+- query: cargo
+  category: Build & Tooling
+  expected_top5: [Cargo.toml, .cargo/config.toml]
+
+- query: clippy
+  category: Build & Tooling
+  expected_top5: [CONTRIBUTING.md, deny.toml]
+
+- query: build iso
+  category: Build & Tooling
+  expected_top5: [scripts/build-iso.ps1, xtask/src/dist_iso.rs]
+
+- query: release build
+  category: Build & Tooling
+  expected_top5: [README.md, RELEASE.md, Cargo.toml]
+
+- query: benchmark search
+  category: Build & Tooling
+  expected_top5: [SPEC.md, apps/vos-cli/src/main.rs, crates/vos-store/src/benchmark.rs]
+
+# --- Configuration (5) ---
+- query: gitignore
+  category: Configuration
+  expected_top5: [.gitignore, .vosignore]
+
+- query: vosignore
+  category: Configuration
+  expected_top5: [.vosignore, SPEC.md, crates/vos-indexer/src/lib.rs]
+
+- query: sqlite
+  category: Configuration
+  expected_top5: [SPEC.md, migrations/0001_init.sql, crates/vos-store/src/lib.rs]
+
+- query: database
+  category: Configuration
+  expected_top5: [CONTRIBUTING.md, apps/vos-cli/src/main.rs, migrations/0001_init.sql]
+
+- query: settings
+  category: Configuration
+  expected_top5: [settings.toml]
+
+# --- Project Memory (5) ---
+- query: last activity
+  category: Project Memory
+  expected_top5: [docs/resume_audit.md, crates/vos-store/src/recovery.rs, apps/vos-cli/src/main.rs]
+
+- query: recent changes
+  category: Project Memory
+  expected_top5: [crates/vos-store/src/queries.rs, apps/vos-cli/src/main.rs]
+
+- query: project resume
+  category: Project Memory
+  expected_top5: [docs/resume_audit.md, crates/vos-store/src/recovery.rs, SPEC.md]
+
+- query: active area
+  category: Project Memory
+  expected_top5: [docs/resume_audit.md, crates/vos-store/src/recovery.rs, crates/vos-core/src/models.rs]
+
+- query: starting point
+  category: Project Memory
+  expected_top5: [docs/resume_audit.md, crates/vos-store/src/recovery.rs, apps/vos-cli/src/main.rs]
+
+# --- Cross Project (5) ---
+- query: scheduler
+  category: Cross-Project
+  expected_projects: [tessera-os]
+
+- query: transformer
+  category: Cross-Project
+  expected_projects: [rustallm]
+
+- query: renderer
+  category: Cross-Project
+  expected_projects: [cyberframe]
+
+- query: benchmark
+  category: Cross-Project
+  expected_projects: [vos]
+
+- query: roadmap
+  category: Cross-Project
+  expected_projects: [rustallm, tessera-os]
