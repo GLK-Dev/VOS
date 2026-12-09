@@ -390,6 +390,8 @@ mod tests {
             value: 1.0,
             efficiency: 100.0,
             memory_class: vos_core::MemoryClass::of_kind(kind),
+            content_hash: String::new(),
+            ttl_ms: 0,
         }
     }
 

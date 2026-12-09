@@ -183,6 +183,9 @@ mandatory daemons, no LLM calls inside the core.
    factors (shrinkage 5, clamp [0.5, 1.5]) reweight the knapsack after 3 packs with an outcome.
    `vos utility` / `vos_utility` report them.
 5. Stable object IDs and `ttlMs` in pack output, for client and KV caches (F9).
+   **Done (2026-12-09):** search ids are path-based; each item carries `content_hash` and `ttl_ms`
+   (1 h stable, 0 volatile), and the pack reports `prefix_hash` / `prefix_ttl_ms` for the stable
+   prefix. Fields use snake_case to match the rest of the pack JSON.
 
 ### Phase E: v4.0 "Everywhere" (≈4–6 weeks)
 

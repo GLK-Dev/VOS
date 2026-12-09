@@ -11,6 +11,9 @@ use vos_core::{
 
 use crate::{SearchFilters, Store, StoreError, is_relevant_coverage};
 
+/// Client cache lifetime for cache-stable pack items and the stable prefix.
+const STABLE_TTL_MS: u64 = 3_600_000;
+
 /// Estimates LLM token count deterministically (`~4` bytes per token, minimum `1`).
 pub fn estimate_tokens(text: &str) -> usize {
     text.len().div_ceil(4).max(1)
@@ -381,7 +384,7 @@ impl Store {
             push_candidate(
                 &mut candidates,
                 &mut seen_ids,
-                &format!("search:{}", hit.object_id),
+                &format!("search:{rel}"),
                 "search",
                 Some(rel.clone()),
                 None,
@@ -620,6 +623,8 @@ impl Store {
         } else {
             abstain_note
         };
+        let prefix_hash = stable_prefix_hash(prefix_stable, &selected);
+        let prefix_ttl_ms = if prefix_hash.is_some() { STABLE_TTL_MS } else { 0 };
         let md = if prefix_stable {
             let mut out = format!(
                 "# VOS Context Pack: `{}`\nGoal: {}\nTask: {task_type}\n{abstain_note}",
@@ -679,6 +684,8 @@ impl Store {
             goal_term_coverage,
             unverified_facts,
             utility_factors,
+            prefix_hash,
+            prefix_ttl_ms,
             items: selected,
             rendered_markdown: md,
         })
@@ -758,7 +765,7 @@ fn push_candidate(
     }
     let tokens = estimate_tokens(title) + estimate_tokens(content) + 4;
     let efficiency = (value / tokens as f64 * 1000.0).round() / 1000.0;
-    out.push(PackedItem {
+    let mut item = PackedItem {
         id: id.to_string(),
         kind: kind.to_string(),
         path,
@@ -769,7 +776,31 @@ fn push_candidate(
         value,
         efficiency,
         memory_class: vos_core::MemoryClass::of_kind(kind),
-    });
+        content_hash: vos_core::util::short_digest(&[kind, title, content]),
+        ttl_ms: 0,
+    };
+    if is_cache_stable_item(&item) {
+        item.ttl_ms = STABLE_TTL_MS;
+    }
+    out.push(item);
+}
+
+/// Digest over the leading cache-stable items in emitted order, or `None`
+/// when the pack has no stable prefix.
+fn stable_prefix_hash(prefix_stable: bool, items: &[PackedItem]) -> Option<String> {
+    if !prefix_stable {
+        return None;
+    }
+    let parts: Vec<&str> = items
+        .iter()
+        .take_while(|item| is_cache_stable_item(item))
+        .flat_map(|item| [item.id.as_str(), item.content_hash.as_str()])
+        .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(vos_core::util::short_digest(&parts))
+    }
 }
 
 fn tokenize_goal(goal: &str) -> Vec<String> {
@@ -906,6 +937,25 @@ mod tests {
             .unwrap();
         assert_eq!(before_prefix, after_prefix);
         assert!(after.volatile_tokens > 0);
+
+        // Stable identity: the prefix digest survives volatile changes, every
+        // item carries a content hash, and only stable items get a cache TTL.
+        assert!(before.prefix_hash.is_some());
+        assert_eq!(before.prefix_hash, after.prefix_hash);
+        assert_eq!(after.prefix_ttl_ms, STABLE_TTL_MS);
+        assert!(after.items.iter().all(|i| i.content_hash.len() == 16));
+        for item in &after.items {
+            let expected = if is_cache_stable_item(item) { STABLE_TTL_MS } else { 0 };
+            assert_eq!(item.ttl_ms, expected, "{}", item.id);
+        }
+        assert!(after.items.iter().any(|i| i.ttl_ms == 0));
+        assert!(
+            after
+                .items
+                .iter()
+                .filter(|i| i.kind == "search")
+                .all(|i| Some(i.id.trim_start_matches("search:")) == i.path.as_deref())
+        );
         assert!(!after.no_relevant_memory);
 
         let unrelated = store

@@ -1268,6 +1268,12 @@ fn execute_cli(cli: Cli) -> Result<()> {
                     pack.items_selected,
                     pack.omitted_count
                 );
+                if let Some(hash) = &pack.prefix_hash {
+                    println!(
+                        "Stable prefix: {hash} (cache for {}s)",
+                        pack.prefix_ttl_ms / 1000
+                    );
+                }
                 println!("{}", pack.rendered_markdown);
             }
         }

@@ -75,6 +75,13 @@ Phase D (`v3.4`) learned pack utilities:
 - **Learned factors in the knapsack:** For the learnable kinds (frame, neighbors, repomap, search, symbol, tests), the mean Shapley credit of a kind over the last 50 packs is shrunk toward the global mean (5 pseudo-items), divided by that mean, and clamped to [0.5, 1.5]. The packer multiplies candidate values by these factors. Factors stay inactive until at least 3 logged packs have an outcome. Fixed items (handoff, facts, frictions) are never reweighted. `ContextPack.utility_factors` lists the factors in effect, and is omitted when none apply.
 - **`vos utility <project> [--limit N] [--json]` / MCP `vos_utility`:** Reports whether learning is active, per-kind credit and factor, and the top items by Shapley credit.
 
+Phase D (`v3.4`) stable pack identity:
+
+- **Stable item ids:** Search hits are now keyed `search:<relative path>` instead of the object UUID, so ids survive a database rebuild. Other ids were already derived from paths, symbols or fixed names.
+- **`PackedItem.content_hash`:** A 16-hex-char SHA-256 prefix over kind, title and content (`vos_core::util::short_digest`). Clients can skip re-sending an item whose id and hash they already hold.
+- **`PackedItem.ttl_ms`:** 3,600,000 ms for cache-stable items (rules, frames, symbols, search, unstale facts, frictions and repo map, tests other than `affected_tests:git`), and 0 for volatile ones.
+- **`ContextPack.prefix_hash` / `prefix_ttl_ms`:** With the stable prefix enabled, a digest of the emitted stable items (id + content hash, in order) identifies the KV-cache prefix. It stays the same when only volatile items change. `vos pack` prints it under the header.
+
 Phase C (`v3.3`) memory taxonomy:
 
 - **`vos_core::MemoryClass`:** Every memory kind is episodic (sessions, handoffs, frictions, leases, questions, ROI), semantic (facts, repo map, symbol graph) or procedural (rules, playbooks). The class is derived from the kind, so stored rows are unchanged. `PackedItem.memory_class` reports it in every context pack and is omitted for workspace content (code, search hits, frames, tests).

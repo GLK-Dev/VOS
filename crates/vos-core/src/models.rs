@@ -1469,6 +1469,12 @@ pub struct PackedItem {
     /// Episodic, semantic or procedural memory; absent for workspace content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_class: Option<crate::MemoryClass>,
+    /// Digest of kind, title and content: equal hashes mean identical bytes,
+    /// so clients can reuse a cached copy of the item.
+    pub content_hash: String,
+    /// How long a client may cache this item (milliseconds); `0` for
+    /// volatile items (leases, session state, handoffs) that change per call.
+    pub ttl_ms: u64,
 }
 
 /// Token-budgeted compiled context package returned by `vos pack`.
@@ -1499,6 +1505,13 @@ pub struct ContextPack {
     /// (empty until enough packs have observed outcomes).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub utility_factors: Vec<UtilityFactor>,
+    /// Digest of the cache-stable prefix (item ids and content hashes in
+    /// emitted order); absent when the pack has no stable prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix_hash: Option<String>,
+    /// How long the stable prefix may be cached (milliseconds); `0` when
+    /// there is no stable prefix.
+    pub prefix_ttl_ms: u64,
     pub items: Vec<PackedItem>,
     pub rendered_markdown: String,
 }

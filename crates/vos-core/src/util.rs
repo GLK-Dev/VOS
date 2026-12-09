@@ -22,6 +22,23 @@ pub fn new_id(prefix: &str) -> String {
     format!("{prefix}_{}", Uuid::new_v4().simple())
 }
 
+/// Short stable digest (first 16 hex chars of SHA-256) over `parts`, each
+/// terminated by a NUL byte so that `["ab", "c"]` and `["a", "bc"]` differ.
+pub fn short_digest(parts: &[&str]) -> String {
+    let mut hasher = Sha256::new();
+    for part in parts {
+        hasher.update(part.as_bytes());
+        hasher.update([0_u8]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(16);
+    for byte in digest.iter().take(8) {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    hex
+}
+
 /// Canonicalizes a filesystem path and normalizes Windows verbatim prefixes (`\\?\`).
 pub fn canonicalize_path(path: &Path) -> Result<String, VosError> {
     let canonical = std::fs::canonicalize(path)?;
@@ -215,6 +232,15 @@ pub fn search_visibility(path: &Path) -> SearchVisibility {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_digest_is_stable_and_separates_parts() {
+        let a = short_digest(&["ab", "c"]);
+        assert_eq!(a.len(), 16);
+        assert_eq!(a, short_digest(&["ab", "c"]));
+        assert_ne!(a, short_digest(&["a", "bc"]));
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+    }
 
     #[test]
     fn classify_recognizes_core_extensions() {
