@@ -1710,6 +1710,52 @@ pub struct SyncReport {
     pub handoffs_count: usize,
     pub imported_count: usize,
     pub skipped_count: usize,
+    /// Records whose content changed: replaced in SQLite on import, rewritten in the file on export.
+    pub updated_count: usize,
+    /// Records that received a new SSH signature during export.
+    pub signed_count: usize,
+}
+
+/// One record that failed `vos sync verify`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncVerifyIssue {
+    pub kind: String,
+    pub id: String,
+    pub problem: String,
+}
+
+/// Provenance check of every record in `.vos/memory.jsonl` (`vos sync verify`).
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncVerifyReport {
+    pub sync_path: String,
+    pub allowed_signers: Option<String>,
+    pub records: usize,
+    /// Signed records whose signature verified against `allowed_signers`.
+    pub verified: usize,
+    /// Records without provenance or without a signature whose content hash still matches.
+    pub unsigned: usize,
+    /// Records whose content hash or signature does not check out.
+    pub invalid: usize,
+    pub issues: Vec<SyncVerifyIssue>,
+}
+
+/// Result of the CRDT merge driver run by Git on `.vos/memory.jsonl` (`vos sync merge-driver`).
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncMergeReport {
+    pub ours_records: usize,
+    pub theirs_records: usize,
+    pub merged_records: usize,
+}
+
+/// Git wiring written by `vos sync setup`.
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncSetupReport {
+    pub root: String,
+    pub gitattributes_updated: bool,
+    pub merge_driver: String,
+    /// Set when `.vos/memory.jsonl` is ignored by Git and would never be shared.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// AST or SCIP symbol-level call/implementation edge extracted by `vos-indexer` or `--scip`.

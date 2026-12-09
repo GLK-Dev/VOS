@@ -187,6 +187,22 @@ npx @vscode/vsce package                  # builds vos-vscode-0.1.0.vsix
 code --install-extension vos-vscode-0.1.0.vsix
 ```
 
+### Team Sync (Git-portable, no server)
+
+`.vos/memory.jsonl` carries a project's facts, friction warnings and handoffs through the normal Git workflow. Each line is one record keyed by kind and id. Concurrent edits merge deterministically: the newest `updated_at` wins, and on a tie an archived record beats a stale one, which beats an active one. Friction hit counts take the maximum. The merge is commutative, associative and idempotent, so the result does not depend on who merges first. Archiving acts as a tombstone, and an import never revives an archived record.
+
+```bash
+vos sync setup my-app          # once per clone: .gitattributes + local merge driver config
+vos sync export my-app         # merge local memory into .vos/memory.jsonl (keeps records only in the file)
+git add .vos .gitattributes && git commit -m "Update VOS memory"
+git pull                       # concurrent edits of memory.jsonl merge without conflict markers
+vos sync import my-app         # new and newer records land in the local database
+```
+
+Commit `.gitattributes` once. Each teammate runs `vos sync setup` after cloning, because the merge driver lives in the local Git config.
+
+**Signed provenance.** Every exported record carries `prov: {signer, content_hash, sig?}`. The signer defaults to Git `user.email`, and `--signer` overrides it. With `--sign` (Git `user.signingkey` when `gpg.format=ssh`) or `--sign-key <path>`, records are signed with `ssh-keygen -Y sign -n vos`. Unchanged records keep their existing provenance. `vos sync verify my-app [--allowed-signers FILE]` recomputes every hash and checks signatures against a Git-style `allowed_signers` file. If any record is invalid, it exits non-zero.
+
 ### Compact CLI Mode
 
 ```bash

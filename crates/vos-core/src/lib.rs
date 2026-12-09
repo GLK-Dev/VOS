@@ -28,6 +28,6 @@ pub use models::{
     RepoMapEntry, RepoMapReport, RippleFile, RippleReport, RiskLevel, RoiCommandStats, RoiReport, ScipImportReport,
     SearchBenchmarkCase, SearchBenchmarkCaseResult, SearchBenchmarkReport, SearchBenchmarkSuite,
     SearchHit, SearchSignal, SearchVisibility, SemanticIndexReport, SessionStats, SnapshotDiff,
-    SymbolEdgeInput, SymbolEdgeRecord, SymbolInput, SymbolKind, SymbolRecord, SyncReport,
+    SymbolEdgeInput, SymbolEdgeRecord, SymbolInput, SymbolKind, SymbolRecord, SyncMergeReport, SyncReport, SyncSetupReport, SyncVerifyIssue, SyncVerifyReport,
     TagSummary, UtilityFactor, WorkSession,
 };

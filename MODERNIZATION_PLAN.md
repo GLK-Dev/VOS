@@ -216,6 +216,13 @@ mandatory daemons, no LLM calls inside the core.
    graph view deferred from E.1. Session start/stop and the HUD are commands.
 4. **Team mode without a server**: Git-portable `.vos` sync with CRDT-style merge of facts and
    friction, plus signed provenance.
+   **Done (2026-12-09):** `.vos/memory.jsonl` records merge as a last-writer-wins register keyed by
+   (kind, id). Ties go to the higher status: archived > stale > active > proposed. Friction hits
+   take the maximum. The merge is commutative, associative and idempotent. Export now merges
+   instead of overwriting, and import now upserts. `vos sync setup` registers a Git merge driver
+   (`vos sync merge-driver`), and concurrent edits in two clones merge without conflict markers.
+   Records carry `prov {signer, content_hash, sig?}`. Signing uses `ssh-keygen -Y sign -n vos`,
+   and `vos sync verify` checks hashes and signatures against `allowed_signers`.
 5. **Opt-in local embeddings upgrade**: Qwen3-Embedding-0.6B or EmbeddingGemma via ONNX, behind
    `--features semantic`. Benchmark-gated: ship only if Phase B shows a gain over FTS5 + RepoMap.
 

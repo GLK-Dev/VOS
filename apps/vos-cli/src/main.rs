@@ -239,7 +239,7 @@ enum Commands {
         #[command(subcommand)]
         action: FrictionCommands,
     },
-    /// Export or import Git-portable `.vos/memory.jsonl` project memory (`vos sync`).
+    /// Share project memory through Git: `.vos/memory.jsonl` with CRDT merge and signed provenance (`vos sync`).
     Sync {
         #[command(subcommand)]
         action: SyncCommands,
@@ -1094,21 +1094,56 @@ enum FrictionCommands {
 
 #[derive(Debug, Subcommand)]
 enum SyncCommands {
-    /// Export project facts, frictions, and handoffs to `.vos/memory.jsonl`.
+    /// Merge project facts, frictions, and handoffs into `.vos/memory.jsonl` (archived records become tombstones).
     Export {
         /// Registered project name.
         project: String,
         /// Optional output JSONL path (defaults to `<root>/.vos/memory.jsonl`).
         #[arg(long)]
         path: Option<PathBuf>,
+        /// Sign changed records with Git's SSH signing key (`gpg.format=ssh`, `user.signingkey`).
+        #[arg(long)]
+        sign: bool,
+        /// Sign changed records with this SSH key (private key path, or public key held by ssh-agent).
+        #[arg(long, value_name = "KEY")]
+        sign_key: Option<String>,
+        /// Signer identity recorded in provenance (defaults to Git `user.email`).
+        #[arg(long)]
+        signer: Option<String>,
     },
-    /// Import `.vos/memory.jsonl` idempotently into the local VOS database.
+    /// CRDT-merge `.vos/memory.jsonl` into the local VOS database (newer versions win).
     Import {
         /// Registered project name.
         project: String,
         /// Optional source JSONL path (defaults to `<root>/.vos/memory.jsonl`).
         #[arg(long)]
         path: Option<PathBuf>,
+    },
+    /// Check content hashes and SSH signatures of every record in `.vos/memory.jsonl`.
+    Verify {
+        /// Registered project name.
+        project: String,
+        /// Optional sync file path (defaults to `<root>/.vos/memory.jsonl`).
+        #[arg(long)]
+        path: Option<PathBuf>,
+        /// Git-style allowed_signers file (defaults to `allowed_signers` next to the sync file).
+        #[arg(long)]
+        allowed_signers: Option<PathBuf>,
+    },
+    /// Register the `vos` Git merge driver for `.vos/memory.jsonl` in the project repository.
+    Setup {
+        /// Registered project name.
+        project: String,
+    },
+    /// Git merge driver entry point (`%O %A %B`); merges THEIRS into OURS in place.
+    #[command(hide = true)]
+    MergeDriver {
+        /// Common ancestor (unused: the merge is a join).
+        base: PathBuf,
+        /// Our version; receives the merged result.
+        ours: PathBuf,
+        /// Their version.
+        theirs: PathBuf,
     },
 }
 
@@ -1180,10 +1215,108 @@ fn run() -> Result<()> {
     Ok(())
 }
 
+fn handle_sync(store: &mut Store, action: SyncCommands, json: bool) -> Result<()> {
+    match action {
+        SyncCommands::Export {
+            project,
+            path,
+            sign,
+            sign_key,
+            signer,
+        } => {
+            let root = store.project_sync_root(&project).ok();
+            let signer = vos_store::SyncSigner::resolve(root.as_deref(), signer.as_deref(), sign_key.as_deref(), sign)?;
+            let rep = store.export_project_sync_with(&project, path.as_deref(), &signer)?;
+            if json {
+                return print_json(&rep);
+            }
+            println!(
+                "Exported {} fact(s), {} friction(s), {} handoff(s) -> {} ({} changed, {} signed by {})",
+                rep.facts_count,
+                rep.frictions_count,
+                rep.handoffs_count,
+                rep.sync_path,
+                rep.updated_count,
+                rep.signed_count,
+                signer.signer
+            );
+        }
+        SyncCommands::Import { project, path } => {
+            let rep = store.import_project_sync(&project, path.as_deref())?;
+            if json {
+                return print_json(&rep);
+            }
+            println!(
+                "Imported {} new, {} updated, {} unchanged record(s) from {}",
+                rep.imported_count, rep.updated_count, rep.skipped_count, rep.sync_path
+            );
+        }
+        SyncCommands::Verify {
+            project,
+            path,
+            allowed_signers,
+        } => {
+            let rep = store.verify_project_sync(&project, path.as_deref(), allowed_signers.as_deref())?;
+            if json {
+                print_json(&rep)?;
+            } else {
+                println!(
+                    "{}: {} record(s), {} verified, {} unsigned, {} invalid (allowed_signers: {})",
+                    rep.sync_path,
+                    rep.records,
+                    rep.verified,
+                    rep.unsigned,
+                    rep.invalid,
+                    rep.allowed_signers.as_deref().unwrap_or("none")
+                );
+                for issue in &rep.issues {
+                    println!("  {} {}: {}", issue.kind, issue.id, issue.problem);
+                }
+            }
+            if rep.invalid > 0 {
+                anyhow::bail!("{} sync record(s) failed verification", rep.invalid);
+            }
+        }
+        SyncCommands::Setup { project } => {
+            let root = store.project_sync_root(&project)?;
+            let exe = std::env::current_exe()?;
+            let rep = vos_store::setup_sync_git(&root, &exe)?;
+            if json {
+                return print_json(&rep);
+            }
+            println!(
+                "{} .gitattributes; merge.vos.driver = {}",
+                if rep.gitattributes_updated { "Updated" } else { "Kept" },
+                rep.merge_driver
+            );
+            if let Some(w) = &rep.warning {
+                println!("Warning: {w}");
+            }
+        }
+        SyncCommands::MergeDriver { ours, theirs, .. } => {
+            let rep = vos_store::merge_sync_files(&ours, &theirs)?;
+            if json {
+                return print_json(&rep);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn execute_cli(cli: Cli) -> Result<()> {
     let db_path = cli.db.unwrap_or_else(default_db_path);
     if let Commands::Hook { event } = cli.command {
         run_hook(&db_path, event, cli.json);
+        return Ok(());
+    }
+    if let Commands::Sync {
+        action: SyncCommands::MergeDriver { ours, theirs, .. },
+    } = &cli.command
+    {
+        let report = vos_store::merge_sync_files(ours, theirs)?;
+        if cli.json {
+            return print_json(&report);
+        }
         return Ok(());
     }
     let mut store = Store::open(&db_path)?;
@@ -1366,28 +1499,7 @@ fn execute_cli(cli: Cli) -> Result<()> {
         Commands::Hook { .. } => {}
         Commands::Ide { action } => handle_ide(&store, action, json)?,
         Commands::Friction { action } => handle_friction(&mut store, action, json)?,
-        Commands::Sync { action } => match action {
-            SyncCommands::Export { project, path } => {
-                let rep = store.export_project_sync(&project, path.as_deref())?;
-                if json {
-                    return print_json(&rep);
-                }
-                println!(
-                    "Exported {} fact(s), {} friction(s), {} handoff(s) -> {}",
-                    rep.facts_count, rep.frictions_count, rep.handoffs_count, rep.sync_path
-                );
-            }
-            SyncCommands::Import { project, path } => {
-                let rep = store.import_project_sync(&project, path.as_deref())?;
-                if json {
-                    return print_json(&rep);
-                }
-                println!(
-                    "Imported {} record(s) (skipped {}) from {}",
-                    rep.imported_count, rep.skipped_count, rep.sync_path
-                );
-            }
-        },
+        Commands::Sync { action } => handle_sync(&mut store, action, json)?,
         Commands::Utility { project, limit } => {
             let report = store.pack_utility_report(&project, limit)?;
             if json {

@@ -28,6 +28,7 @@ mod roi;
 mod search;
 mod semantic;
 mod symbols;
+mod provenance;
 mod sync;
 mod workflow;
 
@@ -52,6 +53,8 @@ pub use index_tree::{IndexTreeEntry, IndexTreeNode, IndexTreeSync, IndexedObject
 pub use pack_utility::{coverage_credits, learned_factors};
 pub use packer::estimate_tokens;
 pub use playbook::{MemoryKindCount, MemoryTaxonomy, PlaybookOptions, SkillExport};
+pub use provenance::{Provenance, SigningKey, SyncSigner};
+pub use sync::{merge_sync_files, setup_sync_git, verify_sync_file};
 pub use search::{MIN_RELEVANT_TERM_COVERAGE, SearchFilters, is_relevant_coverage, text_term_coverage};
 pub use workflow::format_recovery_log_row;
 

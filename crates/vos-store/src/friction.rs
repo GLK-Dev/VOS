@@ -249,7 +249,7 @@ impl Store {
     }
 }
 
-fn map_friction_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectFriction> {
+pub(crate) fn map_friction_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectFriction> {
     let status_raw: String = row.get(10)?;
     Ok(ProjectFriction {
         id: row.get(0)?,
